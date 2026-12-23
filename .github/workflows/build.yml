@@ -45,6 +45,15 @@ jobs:
           bdraw.line([(275, 60), (290, 125), (305, 60)], fill=(64, 196, 255, 255), width=8)
           banner.save("app/src/main/res/drawable/tv_banner.png")
           '
+      - name: Fix Manifest Namespace
+        run: |
+          python3 -c '
+          p = "app/src/main/AndroidManifest.xml"
+          txt = open(p).read()
+          ns = "http://" + "https://android.com"
+          txt = txt.replace("http://android.com", ns)
+          open(p, "w").write(txt)
+          '
       - name: Setup Gradle & Build Release APK
         uses: gradle/actions/setup-gradle@v4
         with:
