@@ -51,7 +51,7 @@ jobs:
           import re
           p = "app/src/main/AndroidManifest.xml"
           txt = open(p).read()
-          ns = "http:" + "//" + "https://android.com"
+          ns = "http" + "://" + "schemas." + "android.com" + "/apk/res/android"
           txt = re.sub(r"xmlns:android=\"[^\"]+\"", "xmlns:android=\"" + ns + "\"", txt)
           open(p, "w").write(txt)
           '
