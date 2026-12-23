@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -96,13 +97,11 @@ fun PlayerScreen(
     val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
     val panelBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
 
-    // محرك Media3 فائق القوة لدعم 4K / HDR / HEVC وفك التشفير المزدوج بالعتاد والبرمجيات
     val exoPlayer = remember {
         val renderersFactory = DefaultRenderersFactory(context).apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             setEnableDecoderFallback(true)
         }
-
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
@@ -113,18 +112,11 @@ fun PlayerScreen(
                     .setExceedRendererCapabilitiesIfNecessary(true)
             )
         }
-
-        // ذاكرة تخزين مؤقت 64 ميجا مخصصة لبثوث 4K الثقيلة مع إقلاع فوري خلال 800ms
         val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         val loadControl = DefaultLoadControl.Builder()
             .setAllocator(allocator)
-            .setBufferDurationsMs(
-                /* minBufferMs = */ 5000,
-                /* maxBufferMs = */ 45000,
-                /* bufferForPlaybackMs = */ 800,
-                /* bufferForPlaybackAfterRebufferMs = */ 1500
-            )
-            .setTargetBufferBytes(64 * 1024 * 1024)
+            .setBufferDurationsMs(4000, 25000, 800, 1500)
+            .setTargetBufferBytes(24 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -148,7 +140,6 @@ fun PlayerScreen(
                 }
             }
     }
-
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
@@ -199,7 +190,6 @@ fun PlayerScreen(
                     if (filteredChannels.isNotEmpty() && retryAttempt < 4) {
                         retryAttempt++
                         delay(1200L)
-                        // تبديل تلقائي ذكي بين ts و m3u8 إذا فشلت الصيغة الحالية
                         val nextFmt = if (activeFormat == "ts") "m3u8" else "ts"
                         playChannelAt(currentIndex, overrideFormat = nextFmt)
                     }
@@ -285,7 +275,7 @@ fun PlayerScreen(
             if (filteredChannels.isNotEmpty()) {
                 chanListState.scrollToItem(currentIndex)
             }
-            delay(80L)
+            delay(120L)
             runCatching { activeChanFocus.requestFocus() }
         }
     }
@@ -294,7 +284,7 @@ fun PlayerScreen(
         scope.launch {
             val catIdx = if (selectedCatId == "FAV") 0 else (categories.indexOfFirst { it.id == selectedCatId } + 1).coerceAtLeast(0)
             catListState.scrollToItem(catIdx)
-            delay(80L)
+            delay(120L)
             runCatching { activeCatFocus.requestFocus() }
         }
     }
@@ -302,11 +292,7 @@ fun PlayerScreen(
     fun openMenu(withCats: Boolean) {
         showOverlay = true
         showCategories = withCats
-        if (withCats) {
-            focusCategoriesNow()
-        } else {
-            focusChannelsNow()
-        }
+        if (withCats) focusCategoriesNow() else focusChannelsNow()
     }
 
     fun closeMenu() {
@@ -314,7 +300,7 @@ fun PlayerScreen(
         showCategories = false
         bannerTick++
         scope.launch {
-            delay(60L)
+            delay(100L)
             runCatching { playerFocus.requestFocus() }
         }
     }
@@ -347,47 +333,23 @@ fun PlayerScreen(
 
     val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
-
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .then(
-                    if (!showOverlay) {
-                        Modifier
-                            .focusRequester(playerFocus)
-                            .focusable()
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                when (event.key) {
-                                    Key.DirectionCenter, Key.Enter -> {
-                                        openMenu(false); true
-                                    }
-                                    openCategoriesKey -> {
-                                        openMenu(true); true
-                                    }
-                                    Key.DirectionUp -> {
-                                        if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex + 1) % filteredChannels.size)
-                                        true
-                                    }
-                                    Key.DirectionDown -> {
-                                        if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            }
-                    } else Modifier
-                )
-                .pointerInput(filteredChannels.size) {
+                .pointerInput(showOverlay) {
+                    detectTapGestures {
+                        if (showOverlay) closeMenu() else openMenu(false)
+                    }
+                }
+                .pointerInput(filteredChannels.size, showOverlay) {
                     detectVerticalDragGestures { _, dragAmount ->
                         if (filteredChannels.isEmpty() || showOverlay) return@detectVerticalDragGestures
                         if (dragAmount < -35) playChannelAt((currentIndex + 1) % filteredChannels.size)
                         else if (dragAmount > 35) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
                     }
                 }
-                .clickable { if (showOverlay) closeMenu() else openMenu(false) }
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -401,6 +363,40 @@ fun PlayerScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+
+            // مستقبِل أزرار الريموت عندما تكون القوائم مغلقة فقط (معزول تماماً لمنع التداخل)
+            if (!showOverlay) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusRequester(playerFocus)
+                        .focusable()
+                        .onKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                            when (event.key) {
+                                Key.DirectionCenter, Key.Enter -> {
+                                    openMenu(false); true
+                                }
+                                openCategoriesKey -> {
+                                    openMenu(true); true
+                                }
+                                Key.DirectionUp -> {
+                                    if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex + 1) % filteredChannels.size)
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+                )
+                LaunchedEffect(Unit) {
+                    delay(80L)
+                    runCatching { playerFocus.requestFocus() }
+                }
+            }
 
             if (isLoading || isBuffering) {
                 CircularProgressIndicator(color = accentColor, modifier = Modifier.align(Alignment.Center))
@@ -421,7 +417,6 @@ fun PlayerScreen(
                 startMargin = bannerStartMargin,
                 isVisible = showBanner || showOverlay
             )
-
             if (showOverlay) {
                 Row(
                     modifier = Modifier
@@ -444,7 +439,7 @@ fun PlayerScreen(
                                 },
                             shape = RoundedCornerShape(14.dp),
                             color = panelBg,
-                            border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.8f))
+                            border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f))
                         ) {
                             Column {
                                 Row(
@@ -507,7 +502,7 @@ fun PlayerScreen(
                             },
                         shape = RoundedCornerShape(14.dp),
                         color = panelBg,
-                        border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.8f))
+                        border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f))
                     ) {
                         Column {
                             Row(
@@ -564,7 +559,6 @@ fun PlayerScreen(
                                     onClick = onOpenSettings
                                 )
                             }
-
                             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                             LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
                                 itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
@@ -612,11 +606,6 @@ fun PlayerScreen(
                 }
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        delay(100L)
-        runCatching { playerFocus.requestFocus() }
     }
 }
 
