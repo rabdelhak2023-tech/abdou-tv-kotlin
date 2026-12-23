@@ -214,7 +214,6 @@ fun PlayerScreen(
             isLoading = false
         }
     }
-
     LaunchedEffect(Unit) {
         loadAll(false)
         val status = XtreamApi.getAccountStatus(prefs.serverUrl, prefs.username, prefs.password)
