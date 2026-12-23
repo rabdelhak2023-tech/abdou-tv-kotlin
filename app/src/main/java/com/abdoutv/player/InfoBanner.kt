@@ -99,7 +99,7 @@ fun ReceiverInfoBanner(
                 modifier = Modifier.widthIn(max = 840.dp),
                 shape = RoundedCornerShape(14.dp),
                 color = bannerBg,
-                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.8f)),
+                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f)),
                 shadowElevation = 10.dp
             ) {
                 Row(
@@ -180,6 +180,7 @@ fun ReceiverInfoBanner(
                             }
                         }
                     }
+
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Column(horizontalAlignment = Alignment.End) {
