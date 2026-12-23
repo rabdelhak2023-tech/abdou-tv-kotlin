@@ -162,7 +162,6 @@ fun PlayerScreen(
         exoPlayer.playWhenReady = true
     }
 
-    // حساب تردد الإطارات الفعلي (FPS) مباشرة من عداد الإطارات المعروضة في Media3
     LaunchedEffect(exoPlayer, currentIndex) {
         var lastFrames = -1
         var lastTime = 0L
@@ -360,6 +359,12 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Menu) {
+                        onOpenSettings()
+                        true
+                    } else false
+                }
                 .pointerInput(showOverlay) {
                     detectTapGestures {
                         if (showOverlay) closeMenu() else openMenu(false)
