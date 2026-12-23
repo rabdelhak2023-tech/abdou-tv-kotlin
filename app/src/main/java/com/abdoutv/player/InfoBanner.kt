@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -38,10 +39,13 @@ fun ReceiverInfoBanner(
     channelName: String,
     categoryName: String,
     qualityLabel: String,
+    fpsLabel: String,
     streamFormat: String,
     channelLogo: String,
     aspectMode: String,
+    appTheme: String,
     expiryInfo: String,
+    expiryMillis: Long,
     startMargin: Dp,
     isVisible: Boolean
 ) {
@@ -70,9 +74,16 @@ fun ReceiverInfoBanner(
         cal.get(Calendar.YEAR)
     )
 
+    val isBlue = appTheme == "blue"
+    val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
+    val bannerBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
+    val numTextColor = if (isBlue) Color.Black else Color.White
+
+    val isExpired = expiryMillis > 0L && nowMillis > expiryMillis
+    val expiryColor = if (isExpired) Color(0xFFFF5252) else Color(0xFFFFAB40)
+
     val chNum = channelNumber.toString().padStart(3, '0')
     val aspectLabel = if (aspectMode == "fill") "FILL" else "FIT"
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -85,10 +96,10 @@ fun ReceiverInfoBanner(
             exit = fadeOut() + slideOutVertically { it / 2 }
         ) {
             Surface(
-                modifier = Modifier.widthIn(max = 820.dp),
+                modifier = Modifier.widthIn(max = 840.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF141414).copy(alpha = 0.94f),
-                border = BorderStroke(1.5.dp, Color(0xFFFF5252).copy(alpha = 0.75f)),
+                color = bannerBg,
+                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.8f)),
                 shadowElevation = 10.dp
             ) {
                 Row(
@@ -97,12 +108,12 @@ fun ReceiverInfoBanner(
                 ) {
                     Box(
                         modifier = Modifier
-                            .background(Color(0xFFFF5252), RoundedCornerShape(8.dp))
+                            .background(accentColor, RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = chNum,
-                            color = Color.White,
+                            color = numTextColor,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -126,7 +137,7 @@ fun ReceiverInfoBanner(
                                 modifier = Modifier.fillMaxSize().padding(3.dp)
                             )
                         } else {
-                            Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = Color.White54, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = Color.White.copy(alpha = 0.54f), modifier = Modifier.size(24.dp))
                         }
                     }
 
@@ -151,13 +162,18 @@ fun ReceiverInfoBanner(
                         if (expiryInfo.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.EventAvailable, contentDescription = null, tint = Color(0xFFFFAB40), modifier = Modifier.size(12.dp))
+                                Icon(
+                                    imageVector = if (isExpired) Icons.Rounded.EventBusy else Icons.Rounded.EventAvailable,
+                                    contentDescription = null,
+                                    tint = expiryColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "${AppLang.t("expiry")}: $expiryInfo",
-                                    color = Color(0xFFFFAB40),
+                                    color = expiryColor,
                                     fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -176,6 +192,17 @@ fun ReceiverInfoBanner(
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(qualityLabel, color = Color(0xFFFFC107), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (fpsLabel.isNotEmpty()) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .background(Color(0xFF69F0AE).copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                        .border(1.dp, Color(0xFF69F0AE), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(fpsLabel, color = Color(0xFF69F0AE), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             Spacer(modifier = Modifier.width(5.dp))
                             Box(
