@@ -63,7 +63,8 @@ import kotlin.math.roundToInt
 @Composable
 fun PlayerScreen(
     prefs: PrefsManager,
-    onOpenSettings: () -> Unit
+    onSwitchServer: () -> Unit,
+    onLogoutAll: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -79,11 +80,14 @@ fun PlayerScreen(
     var isBuffering by remember { mutableStateOf(false) }
     var showOverlay by remember { mutableStateOf(false) }
     var showCategories by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showManage by remember { mutableStateOf(false) }
+    var settingsTick by remember { mutableIntStateOf(0) }
     var showBanner by remember { mutableStateOf(false) }
     var bannerTick by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
     var videoFps by remember { mutableIntStateOf(0) }
-    var activeFormat by remember { mutableStateOf(prefs.streamFormat) }
+    var activeFormat by remember { mutableStateOf(if (prefs.streamFormat == "auto") "ts" else prefs.streamFormat) }
     var retryAttempt by remember { mutableIntStateOf(0) }
     var expiryInfo by remember { mutableStateOf(prefs.cachedExpiry) }
     var expiryMillis by remember { mutableLongStateOf(prefs.cachedExpiryMillis) }
@@ -95,7 +99,7 @@ fun PlayerScreen(
     val chanListState = rememberLazyListState()
     val catListState = rememberLazyListState()
 
-    val isBlue = prefs.appTheme == "blue"
+    val isBlue = remember(settingsTick) { prefs.appTheme == "blue" }
     val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
     val panelBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
 
@@ -140,7 +144,8 @@ fun PlayerScreen(
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
-        val fmt = overrideFormat ?: prefs.streamFormat
+        val prefFmt = prefs.streamFormat
+        val fmt = overrideFormat ?: (if (prefFmt == "auto") "ts" else prefFmt)
         if (overrideFormat == null) retryAttempt = 0
         activeFormat = fmt
         currentIndex = index
@@ -210,8 +215,13 @@ fun PlayerScreen(
                 scope.launch {
                     if (filteredChannels.isNotEmpty() && retryAttempt < 4) {
                         retryAttempt++
-                        delay(1200L)
-                        val nextFmt = if (activeFormat == "ts") "m3u8" else "ts"
+                        delay(1000L)
+                        val prefFmt = prefs.streamFormat
+                        val nextFmt = if (prefFmt == "auto") {
+                            if (activeFormat == "ts") "m3u8" else "ts"
+                        } else {
+                            prefFmt
+                        }
                         playChannelAt(currentIndex, overrideFormat = nextFmt)
                     }
                 }
@@ -311,6 +321,7 @@ fun PlayerScreen(
     }
 
     fun openMenu(withCats: Boolean) {
+        showSettings = false
         showOverlay = true
         showCategories = withCats
         if (withCats) focusCategoriesNow() else focusChannelsNow()
@@ -320,6 +331,23 @@ fun PlayerScreen(
         showOverlay = false
         showCategories = false
         bannerTick++
+        scope.launch {
+            delay(100L)
+            runCatching { playerFocus.requestFocus() }
+        }
+    }
+
+    fun openSideSettings() {
+        showOverlay = false
+        showCategories = false
+        showSettings = true
+    }
+
+    fun closeSideSettings() {
+        showSettings = false
+        settingsTick++
+        expiryInfo = prefs.cachedExpiry
+        expiryMillis = prefs.cachedExpiryMillis
         scope.launch {
             delay(100L)
             runCatching { playerFocus.requestFocus() }
@@ -343,6 +371,7 @@ fun PlayerScreen(
         else -> "LIVE"
     }
     val fpsLabel = if (videoFps > 0) "$videoFps FPS" else ""
+    val formatBadge = if (prefs.streamFormat == "auto") "AUTO(${activeFormat.uppercase()})" else activeFormat.uppercase()
 
     val currentCh = filteredChannels.getOrNull(currentIndex)
     val currentCatName = if (selectedCatId == "FAV") {
@@ -360,19 +389,26 @@ fun PlayerScreen(
                 .fillMaxSize()
                 .background(Color.Black)
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.Menu) {
-                        onOpenSettings()
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Menu && !showManage) {
+                        if (showSettings) closeSideSettings() else openSideSettings()
                         true
                     } else false
                 }
-                .pointerInput(showOverlay) {
+                .pointerInput(showOverlay, showSettings, showManage) {
                     detectTapGestures {
-                        if (showOverlay) closeMenu() else openMenu(false)
+                        if (showManage) return@detectTapGestures
+                        if (showSettings) {
+                            closeSideSettings()
+                        } else if (showOverlay) {
+                            closeMenu()
+                        } else {
+                            openMenu(false)
+                        }
                     }
                 }
-                .pointerInput(filteredChannels.size, showOverlay) {
+                .pointerInput(filteredChannels.size, showOverlay, showSettings, showManage) {
                     detectVerticalDragGestures { _, dragAmount ->
-                        if (filteredChannels.isEmpty() || showOverlay) return@detectVerticalDragGestures
+                        if (filteredChannels.isEmpty() || showOverlay || showSettings || showManage) return@detectVerticalDragGestures
                         if (dragAmount < -35) playChannelAt((currentIndex + 1) % filteredChannels.size)
                         else if (dragAmount > 35) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
                     }
@@ -406,7 +442,7 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            if (!showOverlay) {
+            if (!showOverlay && !showSettings && !showManage) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -443,22 +479,24 @@ fun PlayerScreen(
                 CircularProgressIndicator(color = accentColor, modifier = Modifier.align(Alignment.Center))
             }
 
-            ReceiverInfoBanner(
-                channelNumber = currentIndex + 1,
-                channelName = currentCh?.name ?: AppLang.t("no_channels"),
-                categoryName = currentCatName,
-                qualityLabel = qualityLabel,
-                fpsLabel = fpsLabel,
-                streamFormat = activeFormat,
-                channelLogo = currentCh?.logo ?: "",
-                aspectMode = prefs.aspectMode,
-                appTheme = prefs.appTheme,
-                expiryInfo = expiryInfo,
-                expiryMillis = expiryMillis,
-                startMargin = bannerStartMargin,
-                isVisible = showBanner || showOverlay
-            )
-            if (showOverlay) {
+            if (!showSettings && !showManage) {
+                ReceiverInfoBanner(
+                    channelNumber = currentIndex + 1,
+                    channelName = currentCh?.name ?: AppLang.t("no_channels"),
+                    categoryName = currentCatName,
+                    qualityLabel = qualityLabel,
+                    fpsLabel = fpsLabel,
+                    streamFormat = formatBadge,
+                    channelLogo = currentCh?.logo ?: "",
+                    aspectMode = prefs.aspectMode,
+                    appTheme = prefs.appTheme,
+                    expiryInfo = expiryInfo,
+                    expiryMillis = expiryMillis,
+                    startMargin = bannerStartMargin,
+                    isVisible = showBanner || showOverlay
+                )
+            }
+            if (showOverlay && !showSettings && !showManage) {
                 Row(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -597,7 +635,7 @@ fun PlayerScreen(
                                     accent = accentColor,
                                     isBlue = isBlue,
                                     modifier = Modifier.focusRequester(settingsBtnFocus),
-                                    onClick = onOpenSettings
+                                    onClick = { openSideSettings() }
                                 )
                             }
                             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
@@ -646,10 +684,43 @@ fun PlayerScreen(
                     }
                 }
             }
+
+            if (showSettings && !showManage) {
+                SideSettingsOverlay(
+                    prefs = prefs,
+                    onClose = { closeSideSettings() },
+                    onPrefsChanged = {
+                        settingsTick++
+                        expiryInfo = prefs.cachedExpiry
+                        expiryMillis = prefs.cachedExpiryMillis
+                    },
+                    onSwitchServer = {
+                        showSettings = false
+                        onSwitchServer()
+                    },
+                    onLogoutAll = {
+                        showSettings = false
+                        onLogoutAll()
+                    },
+                    onOpenManage = { showManage = true },
+                    onRefreshChannels = {
+                        scope.launch { loadAll(true) }
+                    }
+                )
+            }
+
+            if (showManage) {
+                ManageScreen(
+                    prefs = prefs,
+                    onClose = {
+                        showManage = false
+                        scope.launch { loadAll(false) }
+                    }
+                )
+            }
         }
     }
 }
-
 @Composable
 private fun TopHeaderIconBtn(
     icon: ImageVector,
