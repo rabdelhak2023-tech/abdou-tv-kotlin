@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -46,9 +47,11 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -77,6 +80,8 @@ fun PlayerScreen(
     var bannerTick by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
     var videoFps by remember { mutableFloatStateOf(0f) }
+    var activeFormat by remember { mutableStateOf(prefs.streamFormat) }
+    var retryAttempt by remember { mutableIntStateOf(0) }
     var expiryInfo by remember { mutableStateOf(prefs.cachedExpiry) }
     var expiryMillis by remember { mutableLongStateOf(prefs.cachedExpiryMillis) }
 
@@ -91,21 +96,49 @@ fun PlayerScreen(
     val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
     val panelBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
 
+    // محرك Media3 فائق القوة لدعم 4K / HDR / HEVC وفك التشفير المزدوج بالعتاد والبرمجيات
     val exoPlayer = remember {
+        val renderersFactory = DefaultRenderersFactory(context).apply {
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            setEnableDecoderFallback(true)
+        }
+
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
                     .setForceHighestSupportedBitrate(true)
                     .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+                    .setExceedVideoConstraintsIfNecessary(true)
+                    .setExceedAudioConstraintsIfNecessary(true)
+                    .setExceedRendererCapabilitiesIfNecessary(true)
             )
         }
+
+        // ذاكرة تخزين مؤقت 64 ميجا مخصصة لبثوث 4K الثقيلة مع إقلاع فوري خلال 800ms
+        val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(4000, 25000, 1000, 1500)
+            .setAllocator(allocator)
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 5000,
+                /* maxBufferMs = */ 45000,
+                /* bufferForPlaybackMs = */ 800,
+                /* bufferForPlaybackAfterRebufferMs = */ 1500
+            )
+            .setTargetBufferBytes(64 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        ExoPlayer.Builder(context)
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
+        ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
+            .setAudioAttributes(audioAttrs, true)
+            .setHandleAudioBecomingNoisy(true)
+            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
             .build().apply {
                 playWhenReady = true
                 videoScalingMode = if (prefs.aspectMode == "fill") {
@@ -115,21 +148,25 @@ fun PlayerScreen(
                 }
             }
     }
-    fun playChannelAt(index: Int) {
+
+    fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
+        val fmt = overrideFormat ?: prefs.streamFormat
+        if (overrideFormat == null) retryAttempt = 0
+        activeFormat = fmt
         currentIndex = index
         isBuffering = true
         videoFps = 0f
         bannerTick++
         prefs.lastStreamId = ch.id
 
-        val url = XtreamApi.buildStreamUrl(prefs.serverUrl, prefs.username, prefs.password, ch.id, prefs.streamFormat)
+        val url = XtreamApi.buildStreamUrl(prefs.serverUrl, prefs.username, prefs.password, ch.id, fmt)
         val dsFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(prefs.userAgent)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(8000)
-            .setReadTimeoutMs(12000)
+            .setReadTimeoutMs(15000)
 
         val mediaSource = DefaultMediaSourceFactory(dsFactory).createMediaSource(MediaItem.fromUri(url))
         exoPlayer.videoScalingMode = if (prefs.aspectMode == "fill") {
@@ -147,6 +184,7 @@ fun PlayerScreen(
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = (state == Player.STATE_BUFFERING)
                 if (state == Player.STATE_READY) {
+                    retryAttempt = 0
                     val fps = exoPlayer.videoFormat?.frameRate ?: 0f
                     if (fps > 0f) videoFps = fps
                 }
@@ -158,8 +196,13 @@ fun PlayerScreen(
             }
             override fun onPlayerError(error: PlaybackException) {
                 scope.launch {
-                    delay(2000L)
-                    if (filteredChannels.isNotEmpty()) playChannelAt(currentIndex)
+                    if (filteredChannels.isNotEmpty() && retryAttempt < 4) {
+                        retryAttempt++
+                        delay(1200L)
+                        // تبديل تلقائي ذكي بين ts و m3u8 إذا فشلت الصيغة الحالية
+                        val nextFmt = if (activeFormat == "ts") "m3u8" else "ts"
+                        playChannelAt(currentIndex, overrideFormat = nextFmt)
+                    }
                 }
             }
         }
@@ -214,6 +257,7 @@ fun PlayerScreen(
             isLoading = false
         }
     }
+
     LaunchedEffect(Unit) {
         loadAll(false)
         val status = XtreamApi.getAccountStatus(prefs.serverUrl, prefs.username, prefs.password)
@@ -303,6 +347,7 @@ fun PlayerScreen(
 
     val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
+
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -367,7 +412,7 @@ fun PlayerScreen(
                 categoryName = currentCatName,
                 qualityLabel = qualityLabel,
                 fpsLabel = fpsLabel,
-                streamFormat = prefs.streamFormat,
+                streamFormat = activeFormat,
                 channelLogo = currentCh?.logo ?: "",
                 aspectMode = prefs.aspectMode,
                 appTheme = prefs.appTheme,
@@ -376,6 +421,7 @@ fun PlayerScreen(
                 startMargin = bannerStartMargin,
                 isVisible = showBanner || showOverlay
             )
+
             if (showOverlay) {
                 Row(
                     modifier = Modifier
@@ -518,6 +564,7 @@ fun PlayerScreen(
                                     onClick = onOpenSettings
                                 )
                             }
+
                             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                             LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
                                 itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
