@@ -1,0 +1,174 @@
+package com.abdoutv.player
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class ServerItem(
+    val name: String,
+    val url: String,
+    val user: String,
+    val pass: String
+)
+
+data class CategoryItem(
+    val id: String,
+    val name: String
+)
+
+data class ChannelItem(
+    val id: String,
+    val name: String,
+    val categoryId: String,
+    val logo: String
+)
+
+class PrefsManager(context: Context) {
+    private val prefs = context.getSharedPreferences("abdou_tv_prefs", Context.MODE_PRIVATE)
+
+    var serverUrl: String
+        get() = prefs.getString("server_url", "") ?: ""
+        set(v) = prefs.edit().putString("server_url", v).apply()
+
+    var username: String
+        get() = prefs.getString("username", "") ?: ""
+        set(v) = prefs.edit().putString("username", v).apply()
+
+    var password: String
+        get() = prefs.getString("password", "") ?: ""
+        set(v) = prefs.edit().putString("password", v).apply()
+
+    var appLang: String
+        get() = prefs.getString("app_lang", "ar") ?: "ar"
+        set(v) {
+            AppLang.current = v
+            prefs.edit().putString("app_lang", v).apply()
+        }
+
+    var appTheme: String
+        get() = prefs.getString("app_theme", "dark") ?: "dark"
+        set(v) = prefs.edit().putString("app_theme", v).apply()
+
+    var streamFormat: String
+        get() = prefs.getString("stream_format", "ts") ?: "ts"
+        set(v) = prefs.edit().putString("stream_format", v).apply()
+
+    var aspectMode: String
+        get() = prefs.getString("aspect_mode", "fill") ?: "fill"
+        set(v) = prefs.edit().putString("aspect_mode", v).apply()
+
+    var bannerDuration: Int
+        get() = prefs.getInt("banner_duration", 4)
+        set(v) = prefs.edit().putInt("banner_duration", v).apply()
+
+    var userAgent: String
+        get() = prefs.getString("user_agent", "TiviMate/4.7.0 (Linux; Android)") ?: "TiviMate/4.7.0 (Linux; Android)"
+        set(v) = prefs.edit().putString("user_agent", v).apply()
+
+    var lastStreamId: String
+        get() = prefs.getString("last_stream_id", "") ?: ""
+        set(v) = prefs.edit().putString("last_stream_id", v).apply()
+
+    var cachedExpiry: String
+        get() = prefs.getString("cached_expiry", "") ?: ""
+        set(v) = prefs.edit().putString("cached_expiry", v).apply()
+
+    fun getServers(): MutableList<ServerItem> {
+        val raw = prefs.getString("saved_servers", "[]") ?: "[]"
+        val arr = JSONArray(raw)
+        val list = mutableListOf<ServerItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            list.add(ServerItem(o.optString("name"), o.optString("url"), o.optString("user"), o.optString("pass")))
+        }
+        return list
+    }
+
+    fun saveServers(list: List<ServerItem>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().apply {
+                put("name", it.name)
+                put("url", it.url)
+                put("user", it.user)
+                put("pass", it.pass)
+            })
+        }
+        prefs.edit().putString("saved_servers", arr.toString()).apply()
+    }
+
+    fun getFavorites(): MutableSet<String> =
+        (prefs.getStringSet("favorite_ids", emptySet()) ?: emptySet()).toMutableSet()
+
+    fun toggleFavorite(id: String): Set<String> {
+        val set = getFavorites()
+        if (!set.add(id)) set.remove(id)
+        prefs.edit().putStringSet("favorite_ids", set).apply()
+        return set
+    }
+
+    fun getHiddenCategories(): MutableSet<String> =
+        (prefs.getStringSet("hidden_cat_ids", emptySet()) ?: emptySet()).toMutableSet()
+
+    fun saveHiddenCategories(set: Set<String>) =
+        prefs.edit().putStringSet("hidden_cat_ids", set).apply()
+
+    fun getHiddenChannels(): MutableSet<String> =
+        (prefs.getStringSet("hidden_chan_ids", emptySet()) ?: emptySet()).toMutableSet()
+
+    fun saveHiddenChannels(set: Set<String>) =
+        prefs.edit().putStringSet("hidden_chan_ids", set).apply()
+
+    fun getCachedCategories(): MutableList<CategoryItem> {
+        val raw = prefs.getString("cached_categories", "") ?: ""
+        if (raw.isEmpty()) return mutableListOf()
+        val arr = JSONArray(raw)
+        return MutableList(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            CategoryItem(o.optString("id"), o.optString("name"))
+        }
+    }
+
+    fun saveCachedCategories(list: List<CategoryItem>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name)) }
+        prefs.edit().putString("cached_categories", arr.toString()).apply()
+    }
+
+    fun getCachedChannels(): MutableList<ChannelItem> {
+        val raw = prefs.getString("cached_channels", "") ?: ""
+        if (raw.isEmpty()) return mutableListOf()
+        val arr = JSONArray(raw)
+        return MutableList(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            ChannelItem(o.optString("id"), o.optString("name"), o.optString("categoryId"), o.optString("logo"))
+        }
+    }
+
+    fun saveCachedChannels(list: List<ChannelItem>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().apply {
+                put("id", it.id)
+                put("name", it.name)
+                put("categoryId", it.categoryId)
+                put("logo", it.logo)
+            })
+        }
+        prefs.edit().putString("cached_channels", arr.toString()).apply()
+    }
+
+    fun clearStreamCache() {
+        prefs.edit()
+            .remove("cached_categories")
+            .remove("cached_channels")
+            .remove("cached_expiry")
+            .remove("hidden_cat_ids")
+            .remove("hidden_chan_ids")
+            .apply()
+    }
+
+    fun clearAll() {
+        prefs.edit().clear().apply()
+    }
+}
