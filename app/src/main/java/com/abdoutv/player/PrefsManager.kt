@@ -73,6 +73,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("cached_expiry", "") ?: ""
         set(v) = prefs.edit().putString("cached_expiry", v).apply()
 
+    var cachedExpiryMillis: Long
+        get() = prefs.getLong("cached_expiry_millis", 0L)
+        set(v) = prefs.edit().putLong("cached_expiry_millis", v).apply()
+
     fun getServers(): MutableList<ServerItem> {
         val raw = prefs.getString("saved_servers", "[]") ?: "[]"
         val arr = JSONArray(raw)
@@ -163,6 +167,7 @@ class PrefsManager(context: Context) {
             .remove("cached_categories")
             .remove("cached_channels")
             .remove("cached_expiry")
+            .remove("cached_expiry_millis")
             .remove("hidden_cat_ids")
             .remove("hidden_chan_ids")
             .apply()
