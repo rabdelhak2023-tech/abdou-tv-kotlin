@@ -43,29 +43,10 @@ class MainActivity : ComponentActivity() {
                     "player" -> key(sessionKey) {
                         PlayerScreen(
                             prefs = prefs,
-                            onOpenSettings = { screen = "settings" }
+                            onSwitchServer = { sessionKey++ },
+                            onLogoutAll = { screen = "login" }
                         )
                     }
-                    "settings" -> SettingsScreen(
-                        prefs = prefs,
-                        onClose = {
-                            sessionKey++
-                            screen = "player"
-                        },
-                        onSwitchServer = {
-                            sessionKey++
-                            screen = "player"
-                        },
-                        onLogoutAll = { screen = "login" },
-                        onOpenManage = { screen = "manage" },
-                        onRefreshChannels = {
-                            prefs.clearStreamCache()
-                        }
-                    )
-                    "manage" -> ManageScreen(
-                        prefs = prefs,
-                        onClose = { screen = "settings" }
-                    )
                 }
             }
         }
