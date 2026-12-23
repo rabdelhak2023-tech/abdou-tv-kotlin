@@ -50,7 +50,7 @@ class PrefsManager(context: Context) {
         set(v) = prefs.edit().putString("app_theme", v).apply()
 
     var streamFormat: String
-        get() = prefs.getString("stream_format", "ts") ?: "ts"
+        get() = prefs.getString("stream_format", "auto") ?: "auto"
         set(v) = prefs.edit().putString("stream_format", v).apply()
 
     var aspectMode: String
