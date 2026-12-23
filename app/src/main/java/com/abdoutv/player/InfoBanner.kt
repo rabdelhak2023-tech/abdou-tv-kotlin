@@ -180,7 +180,6 @@ fun ReceiverInfoBanner(
                             }
                         }
                     }
-
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Column(horizontalAlignment = Alignment.End) {
