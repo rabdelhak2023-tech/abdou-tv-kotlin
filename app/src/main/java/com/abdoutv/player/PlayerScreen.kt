@@ -51,6 +51,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -75,7 +76,9 @@ fun PlayerScreen(
     var showBanner by remember { mutableStateOf(false) }
     var bannerTick by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
+    var videoFps by remember { mutableFloatStateOf(0f) }
     var expiryInfo by remember { mutableStateOf(prefs.cachedExpiry) }
+    var expiryMillis by remember { mutableLongStateOf(prefs.cachedExpiryMillis) }
 
     val playerFocus = remember { FocusRequester() }
     val activeCatFocus = remember { FocusRequester() }
@@ -117,6 +120,7 @@ fun PlayerScreen(
         val ch = filteredChannels[index]
         currentIndex = index
         isBuffering = true
+        videoFps = 0f
         bannerTick++
         prefs.lastStreamId = ch.id
 
@@ -142,9 +146,15 @@ fun PlayerScreen(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = (state == Player.STATE_BUFFERING)
+                if (state == Player.STATE_READY) {
+                    val fps = exoPlayer.videoFormat?.frameRate ?: 0f
+                    if (fps > 0f) videoFps = fps
+                }
             }
             override fun onVideoSizeChanged(size: VideoSize) {
                 videoHeight = size.height
+                val fps = exoPlayer.videoFormat?.frameRate ?: 0f
+                if (fps > 0f) videoFps = fps
             }
             override fun onPlayerError(error: PlaybackException) {
                 scope.launch {
@@ -210,7 +220,9 @@ fun PlayerScreen(
         val status = XtreamApi.getAccountStatus(prefs.serverUrl, prefs.username, prefs.password)
         if (status != null) {
             prefs.cachedExpiry = status.expiryFormatted
+            prefs.cachedExpiryMillis = status.expiryMillis
             expiryInfo = status.expiryFormatted
+            expiryMillis = status.expiryMillis
         }
     }
 
@@ -280,6 +292,7 @@ fun PlayerScreen(
         videoHeight > 0 -> "${videoHeight}p SD"
         else -> "LIVE"
     }
+    val fpsLabel = if (videoFps > 0f) "${videoFps.roundToInt()} FPS" else ""
 
     val currentCh = filteredChannels.getOrNull(currentIndex)
     val currentCatName = if (selectedCatId == "FAV") {
@@ -289,9 +302,6 @@ fun PlayerScreen(
     }
     val bannerStartMargin = if (!showOverlay) 16.dp else if (showCategories) 454.dp else 274.dp
 
-    // الاتجاه المعكوس حسب طلبك:
-    // بالعربية (RTL): اليمين يفتح الباقات واليسار يعيدك للقنوات
-    // بالفرنسية والإنجليزية (LTR): اليسار يفتح الباقات واليمين يعيدك للقنوات
     val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
@@ -357,10 +367,13 @@ fun PlayerScreen(
                 channelName = currentCh?.name ?: AppLang.t("no_channels"),
                 categoryName = currentCatName,
                 qualityLabel = qualityLabel,
+                fpsLabel = fpsLabel,
                 streamFormat = prefs.streamFormat,
                 channelLogo = currentCh?.logo ?: "",
                 aspectMode = prefs.aspectMode,
+                appTheme = prefs.appTheme,
                 expiryInfo = expiryInfo,
+                expiryMillis = expiryMillis,
                 startMargin = bannerStartMargin,
                 isVisible = showBanner || showOverlay
             )
@@ -386,7 +399,7 @@ fun PlayerScreen(
                                 },
                             shape = RoundedCornerShape(14.dp),
                             color = panelBg,
-                            border = BorderStroke(1.5.dp, Color(0xFFFF5252).copy(alpha = 0.75f))
+                            border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.8f))
                         ) {
                             Column {
                                 Row(
@@ -396,7 +409,7 @@ fun PlayerScreen(
                                         .padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = Color(0xFFFF5252), modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = accentColor, modifier = Modifier.size(17.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(AppLang.t("groups"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                                 }
@@ -449,7 +462,7 @@ fun PlayerScreen(
                             },
                         shape = RoundedCornerShape(14.dp),
                         color = panelBg,
-                        border = BorderStroke(1.5.dp, Color(0xFFFF5252).copy(alpha = 0.75f))
+                        border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.8f))
                     ) {
                         Column {
                             Row(
@@ -467,7 +480,7 @@ fun PlayerScreen(
                             ) {
                                 TopHeaderIconBtn(
                                     icon = if (showCategories) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.Rounded.FolderOpen,
-                                    tint = Color(0xFFFF5252),
+                                    tint = accentColor,
                                     accent = accentColor,
                                     isBlue = isBlue,
                                     onClick = {
