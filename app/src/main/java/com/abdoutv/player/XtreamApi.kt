@@ -13,6 +13,7 @@ import java.util.Locale
 data class AccountStatus(
     val status: String,
     val expiryFormatted: String,
+    val expiryMillis: Long,
     val activeCons: String,
     val maxCons: String
 )
@@ -47,8 +48,9 @@ object XtreamApi {
                 val rawStatus = uInfo.optString("status", "")
                 val statusText = if (rawStatus.equals("Active", true)) AppLang.t("active") else rawStatus
                 val expTs = uInfo.optString("exp_date", "").toLongOrNull() ?: 0L
-                val expiryText = if (expTs > 0L) {
-                    val dt = Date(expTs * 1000L)
+                val expMillis = if (expTs > 0L) expTs * 1000L else 0L
+                val expiryText = if (expMillis > 0L) {
+                    val dt = Date(expMillis)
                     val datePart = SimpleDateFormat("yyyy/MM/dd - hh:mm", Locale.US).format(dt)
                     val hour24 = SimpleDateFormat("HH", Locale.US).format(dt).toIntOrNull() ?: 0
                     "$datePart ${AppLang.period(hour24)}"
@@ -58,6 +60,7 @@ object XtreamApi {
                 AccountStatus(
                     status = statusText,
                     expiryFormatted = expiryText,
+                    expiryMillis = expMillis,
                     activeCons = uInfo.optString("active_cons", "0"),
                     maxCons = uInfo.optString("max_connections", "1")
                 )
