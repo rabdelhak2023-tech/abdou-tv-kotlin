@@ -12,8 +12,8 @@ android {
         applicationId = "com.abdoutv.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0-4K"
+        versionCode = 3
+        versionName = "2.1-AudioFix"
     }
 
     buildTypes {
@@ -40,6 +40,12 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
@@ -55,5 +61,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.5.0")
     implementation("androidx.media3:media3-exoplayer-rtsp:1.5.0")
     implementation("androidx.media3:media3-ui:1.5.0")
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
     implementation("io.coil-kt:coil-compose:2.7.0")
 }
