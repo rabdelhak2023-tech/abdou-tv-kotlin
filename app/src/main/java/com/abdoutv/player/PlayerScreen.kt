@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -27,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +80,7 @@ fun PlayerScreen(
     val playerFocus = remember { FocusRequester() }
     val activeCatFocus = remember { FocusRequester() }
     val activeChanFocus = remember { FocusRequester() }
+    val settingsBtnFocus = remember { FocusRequester() }
     val chanListState = rememberLazyListState()
     val catListState = rememberLazyListState()
 
@@ -285,6 +288,12 @@ fun PlayerScreen(
         categories.find { it.id == currentCh?.categoryId }?.name ?: AppLang.t("live_broadcast")
     }
     val bannerStartMargin = if (!showOverlay) 16.dp else if (showCategories) 454.dp else 274.dp
+
+    // الاتجاه المعكوس حسب طلبك:
+    // بالعربية (RTL): اليمين يفتح الباقات واليسار يعيدك للقنوات
+    // بالفرنسية والإنجليزية (LTR): اليسار يفتح الباقات واليمين يعيدك للقنوات
+    val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
+    val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -301,7 +310,7 @@ fun PlayerScreen(
                                     Key.DirectionCenter, Key.Enter -> {
                                         openMenu(false); true
                                     }
-                                    Key.DirectionLeft -> {
+                                    openCategoriesKey -> {
                                         openMenu(true); true
                                     }
                                     Key.DirectionUp -> {
@@ -370,8 +379,7 @@ fun PlayerScreen(
                                 .fillMaxHeight()
                                 .onPreviewKeyEvent { event ->
                                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                    val toChanKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
-                                    if (event.key == toChanKey) {
+                                    if (event.key == backToChannelsKey) {
                                         focusChannelsNow()
                                         true
                                     } else false
@@ -433,8 +441,7 @@ fun PlayerScreen(
                             .fillMaxHeight()
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                val toCatKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
-                                if (event.key == toCatKey) {
+                                if (event.key == openCategoriesKey) {
                                     if (!showCategories) showCategories = true
                                     focusCategoriesNow()
                                     true
@@ -449,10 +456,20 @@ fun PlayerScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(Color.White.copy(alpha = 0.06f))
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                            focusChannelsNow()
+                                            true
+                                        } else false
+                                    },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(
+                                TopHeaderIconBtn(
+                                    icon = if (showCategories) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.Rounded.FolderOpen,
+                                    tint = Color(0xFFFF5252),
+                                    accent = accentColor,
+                                    isBlue = isBlue,
                                     onClick = {
                                         if (showCategories) {
                                             showCategories = false
@@ -460,16 +477,9 @@ fun PlayerScreen(
                                         } else {
                                             openMenu(true)
                                         }
-                                    },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        if (showCategories) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.Rounded.FolderOpen,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFF5252),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = currentCatName,
                                     color = Color.White,
@@ -479,18 +489,22 @@ fun PlayerScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                IconButton(
-                                    onClick = { scope.launch { loadAll(true) } },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-                                }
-                                IconButton(
-                                    onClick = onOpenSettings,
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
+                                TopHeaderIconBtn(
+                                    icon = Icons.Rounded.Refresh,
+                                    tint = accentColor,
+                                    accent = accentColor,
+                                    isBlue = isBlue,
+                                    onClick = { scope.launch { loadAll(true) } }
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                TopHeaderIconBtn(
+                                    icon = Icons.Rounded.Settings,
+                                    tint = Color.White,
+                                    accent = accentColor,
+                                    isBlue = isBlue,
+                                    modifier = Modifier.focusRequester(settingsBtnFocus),
+                                    onClick = onOpenSettings
+                                )
                             }
                             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                             LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
@@ -502,7 +516,17 @@ fun PlayerScreen(
                                         selected = isPlay,
                                         accent = accentColor,
                                         isBlue = isBlue,
-                                        modifier = if (isPlay) Modifier.focusRequester(activeChanFocus) else Modifier,
+                                        modifier = (if (isPlay) Modifier.focusRequester(activeChanFocus) else Modifier)
+                                            .then(
+                                                if (idx == 0) {
+                                                    Modifier.onPreviewKeyEvent { event ->
+                                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
+                                                            runCatching { settingsBtnFocus.requestFocus() }
+                                                            true
+                                                        } else false
+                                                    }
+                                                } else Modifier
+                                            ),
                                         trailing = {
                                             Icon(
                                                 if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
@@ -534,6 +558,36 @@ fun PlayerScreen(
     LaunchedEffect(Unit) {
         delay(100L)
         runCatching { playerFocus.requestFocus() }
+    }
+}
+
+@Composable
+private fun TopHeaderIconBtn(
+    icon: ImageVector,
+    tint: Color,
+    accent: Color,
+    isBlue: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(if (isFocused) accent else Color.Transparent)
+            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier)
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isFocused && isBlue) Color.Black else (if (isFocused) Color.White else tint),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
