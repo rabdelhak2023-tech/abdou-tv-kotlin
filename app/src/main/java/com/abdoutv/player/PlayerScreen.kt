@@ -85,7 +85,6 @@ fun PlayerScreen(
     val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
     val panelBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
 
-    // مشغل Media3 ExoPlayer الأصلي مع اختيار أعلى جودة HD/FHD تلقائياً وفك تشفير بالعتاد
     val exoPlayer = remember {
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
@@ -110,7 +109,6 @@ fun PlayerScreen(
                 }
             }
     }
-
     fun playChannelAt(index: Int) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
@@ -224,18 +222,32 @@ fun PlayerScreen(
         scope.launch { chanListState.scrollToItem(0) }
     }
 
+    fun focusChannelsNow() {
+        scope.launch {
+            if (filteredChannels.isNotEmpty()) {
+                chanListState.scrollToItem(currentIndex)
+            }
+            delay(80L)
+            runCatching { activeChanFocus.requestFocus() }
+        }
+    }
+
+    fun focusCategoriesNow() {
+        scope.launch {
+            val catIdx = if (selectedCatId == "FAV") 0 else (categories.indexOfFirst { it.id == selectedCatId } + 1).coerceAtLeast(0)
+            catListState.scrollToItem(catIdx)
+            delay(80L)
+            runCatching { activeCatFocus.requestFocus() }
+        }
+    }
+
     fun openMenu(withCats: Boolean) {
         showOverlay = true
         showCategories = withCats
-        scope.launch {
-            if (filteredChannels.isNotEmpty()) chanListState.scrollToItem(currentIndex)
-            if (withCats) {
-                val catIdx = if (selectedCatId == "FAV") 0 else (categories.indexOfFirst { it.id == selectedCatId } + 1).coerceAtLeast(0)
-                catListState.scrollToItem(catIdx)
-                runCatching { activeCatFocus.requestFocus() }
-            } else {
-                runCatching { activeChanFocus.requestFocus() }
-            }
+        if (withCats) {
+            focusCategoriesNow()
+        } else {
+            focusChannelsNow()
         }
     }
 
@@ -243,13 +255,16 @@ fun PlayerScreen(
         showOverlay = false
         showCategories = false
         bannerTick++
-        runCatching { playerFocus.requestFocus() }
+        scope.launch {
+            delay(60L)
+            runCatching { playerFocus.requestFocus() }
+        }
     }
 
     BackHandler(enabled = showOverlay) {
         if (showCategories) {
             showCategories = false
-            runCatching { activeChanFocus.requestFocus() }
+            focusChannelsNow()
         } else {
             closeMenu()
         }
@@ -270,44 +285,47 @@ fun PlayerScreen(
         categories.find { it.id == currentCh?.categoryId }?.name ?: AppLang.t("live_broadcast")
     }
     val bannerStartMargin = if (!showOverlay) 16.dp else if (showCategories) 454.dp else 274.dp
-
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .focusRequester(playerFocus)
-                .focusable()
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown || showOverlay) return@onKeyEvent false
-                    when (event.key) {
-                        Key.DirectionCenter, Key.Enter -> {
-                            openMenu(false); true
-                        }
-                        Key.DirectionLeft -> {
-                            openMenu(true); true
-                        }
-                        Key.DirectionUp -> {
-                            if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex + 1) % filteredChannels.size)
-                            true
-                        }
-                        Key.DirectionDown -> {
-                            if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
-                            true
-                        }
-                        else -> false
-                    }
-                }
+                .then(
+                    if (!showOverlay) {
+                        Modifier
+                            .focusRequester(playerFocus)
+                            .focusable()
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> {
+                                        openMenu(false); true
+                                    }
+                                    Key.DirectionLeft -> {
+                                        openMenu(true); true
+                                    }
+                                    Key.DirectionUp -> {
+                                        if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex + 1) % filteredChannels.size)
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                    } else Modifier
+                )
                 .pointerInput(filteredChannels.size) {
                     detectVerticalDragGestures { _, dragAmount ->
-                        if (filteredChannels.isEmpty()) return@detectVerticalDragGestures
+                        if (filteredChannels.isEmpty() || showOverlay) return@detectVerticalDragGestures
                         if (dragAmount < -35) playChannelAt((currentIndex + 1) % filteredChannels.size)
                         else if (dragAmount > 35) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
                     }
                 }
                 .clickable { if (showOverlay) closeMenu() else openMenu(false) }
         ) {
-            // شاشة العرض الأصلية SurfaceView (أعلى حدة وجودة صورة في أندرويد)
             AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).apply {
@@ -337,7 +355,6 @@ fun PlayerScreen(
                 startMargin = bannerStartMargin,
                 isVisible = showBanner || showOverlay
             )
-
             if (showOverlay) {
                 Row(
                     modifier = Modifier
@@ -351,11 +368,11 @@ fun PlayerScreen(
                             modifier = Modifier
                                 .width(178.dp)
                                 .fillMaxHeight()
-                                .onKeyEvent { event ->
-                                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                .onPreviewKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     val toChanKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
                                     if (event.key == toChanKey) {
-                                        runCatching { activeChanFocus.requestFocus() }
+                                        focusChannelsNow()
                                         true
                                     } else false
                                 },
@@ -387,7 +404,7 @@ fun PlayerScreen(
                                             modifier = if (isSel) Modifier.focusRequester(activeCatFocus) else Modifier,
                                             onClick = {
                                                 selectCategory("FAV")
-                                                runCatching { activeChanFocus.requestFocus() }
+                                                focusChannelsNow()
                                             }
                                         )
                                     }
@@ -401,7 +418,7 @@ fun PlayerScreen(
                                             modifier = if (isSel) Modifier.focusRequester(activeCatFocus) else Modifier,
                                             onClick = {
                                                 selectCategory(cat.id)
-                                                runCatching { activeChanFocus.requestFocus() }
+                                                focusChannelsNow()
                                             }
                                         )
                                     }
@@ -414,16 +431,12 @@ fun PlayerScreen(
                         modifier = Modifier
                             .width(256.dp)
                             .fillMaxHeight()
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 val toCatKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
                                 if (event.key == toCatKey) {
                                     if (!showCategories) showCategories = true
-                                    scope.launch {
-                                        val catIdx = if (selectedCatId == "FAV") 0 else (categories.indexOfFirst { it.id == selectedCatId } + 1).coerceAtLeast(0)
-                                        catListState.scrollToItem(catIdx)
-                                        runCatching { activeCatFocus.requestFocus() }
-                                    }
+                                    focusCategoriesNow()
                                     true
                                 } else false
                             },
@@ -443,7 +456,7 @@ fun PlayerScreen(
                                     onClick = {
                                         if (showCategories) {
                                             showCategories = false
-                                            runCatching { activeChanFocus.requestFocus() }
+                                            focusChannelsNow()
                                         } else {
                                             openMenu(true)
                                         }
@@ -494,7 +507,7 @@ fun PlayerScreen(
                                             Icon(
                                                 if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                                 contentDescription = null,
-                                                tint = if (isFav) Color(0xFFFFC107) else Color.White38,
+                                                tint = if (isFav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.38f),
                                                 modifier = Modifier
                                                     .size(18.dp)
                                                     .clickable { favorites = prefs.toggleFavorite(ch.id) }
@@ -505,6 +518,7 @@ fun PlayerScreen(
                                                 closeMenu()
                                             } else {
                                                 playChannelAt(idx)
+                                                focusChannelsNow()
                                             }
                                         }
                                     )
@@ -518,6 +532,7 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(Unit) {
+        delay(100L)
         runCatching { playerFocus.requestFocus() }
     }
 }
@@ -547,6 +562,7 @@ private fun TvListItem(
             .background(bgColor)
             .then(if (isFocused) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
+            .focusable()
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
