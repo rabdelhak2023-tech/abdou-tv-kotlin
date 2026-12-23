@@ -1,0 +1,565 @@
+package com.abdoutv.player
+
+import android.view.SurfaceView
+import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@OptIn(UnstableApi::class)
+@Composable
+fun PlayerScreen(
+    prefs: PrefsManager,
+    onOpenSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var categories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
+    var allChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
+    var filteredChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
+    var favorites by remember { mutableStateOf(prefs.getFavorites().toSet()) }
+
+    var selectedCatId by remember { mutableStateOf("") }
+    var currentIndex by remember { mutableIntStateOf(0) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(false) }
+    var showOverlay by remember { mutableStateOf(false) }
+    var showCategories by remember { mutableStateOf(false) }
+    var showBanner by remember { mutableStateOf(false) }
+    var bannerTick by remember { mutableIntStateOf(0) }
+    var videoHeight by remember { mutableIntStateOf(0) }
+    var expiryInfo by remember { mutableStateOf(prefs.cachedExpiry) }
+
+    val playerFocus = remember { FocusRequester() }
+    val activeCatFocus = remember { FocusRequester() }
+    val activeChanFocus = remember { FocusRequester() }
+    val chanListState = rememberLazyListState()
+    val catListState = rememberLazyListState()
+
+    val isBlue = prefs.appTheme == "blue"
+    val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
+    val panelBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
+
+    // مشغل Media3 ExoPlayer الأصلي مع اختيار أعلى جودة HD/FHD تلقائياً وفك تشفير بالعتاد
+    val exoPlayer = remember {
+        val trackSelector = DefaultTrackSelector(context).apply {
+            setParameters(
+                buildUponParameters()
+                    .setForceHighestSupportedBitrate(true)
+                    .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+            )
+        }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(4000, 25000, 1000, 1500)
+            .build()
+
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
+            .build().apply {
+                playWhenReady = true
+                videoScalingMode = if (prefs.aspectMode == "fill") {
+                    C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+                } else {
+                    C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+                }
+            }
+    }
+
+    fun playChannelAt(index: Int) {
+        if (index !in filteredChannels.indices) return
+        val ch = filteredChannels[index]
+        currentIndex = index
+        isBuffering = true
+        bannerTick++
+        prefs.lastStreamId = ch.id
+
+        val url = XtreamApi.buildStreamUrl(prefs.serverUrl, prefs.username, prefs.password, ch.id, prefs.streamFormat)
+        val dsFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(prefs.userAgent)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(8000)
+            .setReadTimeoutMs(12000)
+
+        val mediaSource = DefaultMediaSourceFactory(dsFactory).createMediaSource(MediaItem.fromUri(url))
+        exoPlayer.videoScalingMode = if (prefs.aspectMode == "fill") {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        } else {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+        }
+        exoPlayer.setMediaSource(mediaSource)
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
+    }
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                isBuffering = (state == Player.STATE_BUFFERING)
+            }
+            override fun onVideoSizeChanged(size: VideoSize) {
+                videoHeight = size.height
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                scope.launch {
+                    delay(2000L)
+                    if (filteredChannels.isNotEmpty()) playChannelAt(currentIndex)
+                }
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(bannerTick) {
+        if (bannerTick > 0) {
+            showBanner = true
+            delay(prefs.bannerDuration * 1000L)
+            showBanner = false
+        }
+    }
+
+    suspend fun loadAll(forceRefresh: Boolean = false) {
+        isLoading = true
+        try {
+            val hiddenCats = prefs.getHiddenCategories()
+            val hiddenChans = prefs.getHiddenChannels()
+            val rawCats = XtreamApi.getCategories(prefs, forceRefresh)
+            val rawChans = XtreamApi.getChannels(prefs, forceRefresh)
+
+            val visCats = rawCats.filterNot { hiddenCats.contains(it.id) }
+            val visChans = rawChans.filterNot { hiddenChans.contains(it.id) || hiddenCats.contains(it.categoryId) }
+            val favs = prefs.getFavorites()
+
+            val lastId = prefs.lastStreamId
+            val lastCh = visChans.find { it.id == lastId }
+            val targetCat = lastCh?.categoryId ?: (visCats.firstOrNull()?.id ?: "FAV")
+            val filtered = if (targetCat == "FAV") {
+                visChans.filter { favs.contains(it.id) }
+            } else {
+                visChans.filter { it.categoryId == targetCat }
+            }
+
+            categories = visCats
+            allChannels = visChans
+            favorites = favs
+            selectedCatId = targetCat
+            filteredChannels = filtered
+            isLoading = false
+
+            if (filtered.isNotEmpty()) {
+                val idx = filtered.indexOfFirst { it.id == lastId }.let { if (it != -1) it else 0 }
+                playChannelAt(idx)
+            }
+        } catch (_: Exception) {
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadAll(false)
+        val status = XtreamApi.getAccountStatus(prefs.serverUrl, prefs.username, prefs.password)
+        if (status != null) {
+            prefs.cachedExpiry = status.expiryFormatted
+            expiryInfo = status.expiryFormatted
+        }
+    }
+
+    fun selectCategory(catId: String) {
+        selectedCatId = catId
+        filteredChannels = if (catId == "FAV") {
+            allChannels.filter { favorites.contains(it.id) }
+        } else {
+            allChannels.filter { it.categoryId == catId }
+        }
+        currentIndex = 0
+        scope.launch { chanListState.scrollToItem(0) }
+    }
+
+    fun openMenu(withCats: Boolean) {
+        showOverlay = true
+        showCategories = withCats
+        scope.launch {
+            if (filteredChannels.isNotEmpty()) chanListState.scrollToItem(currentIndex)
+            if (withCats) {
+                val catIdx = if (selectedCatId == "FAV") 0 else (categories.indexOfFirst { it.id == selectedCatId } + 1).coerceAtLeast(0)
+                catListState.scrollToItem(catIdx)
+                runCatching { activeCatFocus.requestFocus() }
+            } else {
+                runCatching { activeChanFocus.requestFocus() }
+            }
+        }
+    }
+
+    fun closeMenu() {
+        showOverlay = false
+        showCategories = false
+        bannerTick++
+        runCatching { playerFocus.requestFocus() }
+    }
+
+    BackHandler(enabled = showOverlay) {
+        if (showCategories) {
+            showCategories = false
+            runCatching { activeChanFocus.requestFocus() }
+        } else {
+            closeMenu()
+        }
+    }
+
+    val qualityLabel = when {
+        videoHeight >= 2160 -> "2160p 4K"
+        videoHeight >= 1080 -> "1080p FHD"
+        videoHeight >= 720 -> "720p HD"
+        videoHeight > 0 -> "${videoHeight}p SD"
+        else -> "LIVE"
+    }
+
+    val currentCh = filteredChannels.getOrNull(currentIndex)
+    val currentCatName = if (selectedCatId == "FAV") {
+        AppLang.t("favorites")
+    } else {
+        categories.find { it.id == currentCh?.categoryId }?.name ?: AppLang.t("live_broadcast")
+    }
+    val bannerStartMargin = if (!showOverlay) 16.dp else if (showCategories) 454.dp else 274.dp
+
+    CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .focusRequester(playerFocus)
+                .focusable()
+                .onKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown || showOverlay) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionCenter, Key.Enter -> {
+                            openMenu(false); true
+                        }
+                        Key.DirectionLeft -> {
+                            openMenu(true); true
+                        }
+                        Key.DirectionUp -> {
+                            if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex + 1) % filteredChannels.size)
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            if (filteredChannels.isNotEmpty()) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .pointerInput(filteredChannels.size) {
+                    detectVerticalDragGestures { _, dragAmount ->
+                        if (filteredChannels.isEmpty()) return@detectVerticalDragGestures
+                        if (dragAmount < -35) playChannelAt((currentIndex + 1) % filteredChannels.size)
+                        else if (dragAmount > 35) playChannelAt((currentIndex - 1 + filteredChannels.size) % filteredChannels.size)
+                    }
+                }
+                .clickable { if (showOverlay) closeMenu() else openMenu(false) }
+        ) {
+            // شاشة العرض الأصلية SurfaceView (أعلى حدة وجودة صورة في أندرويد)
+            AndroidView(
+                factory = { ctx ->
+                    SurfaceView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        exoPlayer.setVideoSurfaceView(this)
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            if (isLoading || isBuffering) {
+                CircularProgressIndicator(color = accentColor, modifier = Modifier.align(Alignment.Center))
+            }
+
+            ReceiverInfoBanner(
+                channelNumber = currentIndex + 1,
+                channelName = currentCh?.name ?: AppLang.t("no_channels"),
+                categoryName = currentCatName,
+                qualityLabel = qualityLabel,
+                streamFormat = prefs.streamFormat,
+                channelLogo = currentCh?.logo ?: "",
+                aspectMode = prefs.aspectMode,
+                expiryInfo = expiryInfo,
+                startMargin = bannerStartMargin,
+                isVisible = showBanner || showOverlay
+            )
+
+            if (showOverlay) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(start = 12.dp, top = 10.dp, bottom = 10.dp)
+                        .align(Alignment.CenterStart),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showCategories) {
+                        Surface(
+                            modifier = Modifier
+                                .width(178.dp)
+                                .fillMaxHeight()
+                                .onKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                    val toChanKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
+                                    if (event.key == toChanKey) {
+                                        runCatching { activeChanFocus.requestFocus() }
+                                        true
+                                    } else false
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = panelBg,
+                            border = BorderStroke(1.5.dp, Color(0xFFFF5252).copy(alpha = 0.75f))
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = Color(0xFFFF5252), modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(AppLang.t("groups"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                }
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                                LazyColumn(state = catListState, contentPadding = PaddingValues(vertical = 4.dp)) {
+                                    item(key = "FAV") {
+                                        val isSel = selectedCatId == "FAV"
+                                        TvListItem(
+                                            title = AppLang.t("favorites"),
+                                            selected = isSel,
+                                            accent = accentColor,
+                                            isBlue = isBlue,
+                                            modifier = if (isSel) Modifier.focusRequester(activeCatFocus) else Modifier,
+                                            onClick = {
+                                                selectCategory("FAV")
+                                                runCatching { activeChanFocus.requestFocus() }
+                                            }
+                                        )
+                                    }
+                                    itemsIndexed(categories, key = { _, c -> c.id }) { _, cat ->
+                                        val isSel = selectedCatId == cat.id
+                                        TvListItem(
+                                            title = cat.name,
+                                            selected = isSel,
+                                            accent = accentColor,
+                                            isBlue = isBlue,
+                                            modifier = if (isSel) Modifier.focusRequester(activeCatFocus) else Modifier,
+                                            onClick = {
+                                                selectCategory(cat.id)
+                                                runCatching { activeChanFocus.requestFocus() }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .width(256.dp)
+                            .fillMaxHeight()
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                val toCatKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
+                                if (event.key == toCatKey) {
+                                    if (!showCategories) showCategories = true
+                                    scope.launch {
+                                        val catIdx = if (selectedCatId == "FAV") 0 else (categories.indexOfFirst { it.id == selectedCatId } + 1).coerceAtLeast(0)
+                                        catListState.scrollToItem(catIdx)
+                                        runCatching { activeCatFocus.requestFocus() }
+                                    }
+                                    true
+                                } else false
+                            },
+                        shape = RoundedCornerShape(14.dp),
+                        color = panelBg,
+                        border = BorderStroke(1.5.dp, Color(0xFFFF5252).copy(alpha = 0.75f))
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (showCategories) {
+                                            showCategories = false
+                                            runCatching { activeChanFocus.requestFocus() }
+                                        } else {
+                                            openMenu(true)
+                                        }
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        if (showCategories) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFF5252),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Text(
+                                    text = currentCatName,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { scope.launch { loadAll(true) } },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(
+                                    onClick = onOpenSettings,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                            LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
+                                itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
+                                    val isPlay = idx == currentIndex
+                                    val isFav = favorites.contains(ch.id)
+                                    TvListItem(
+                                        title = "${idx + 1}. ${ch.name}",
+                                        selected = isPlay,
+                                        accent = accentColor,
+                                        isBlue = isBlue,
+                                        modifier = if (isPlay) Modifier.focusRequester(activeChanFocus) else Modifier,
+                                        trailing = {
+                                            Icon(
+                                                if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                contentDescription = null,
+                                                tint = if (isFav) Color(0xFFFFC107) else Color.White38,
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clickable { favorites = prefs.toggleFavorite(ch.id) }
+                                            )
+                                        },
+                                        onClick = {
+                                            if (isPlay) {
+                                                closeMenu()
+                                            } else {
+                                                playChannelAt(idx)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { playerFocus.requestFocus() }
+    }
+}
+
+@Composable
+private fun TvListItem(
+    title: String,
+    selected: Boolean,
+    accent: Color,
+    isBlue: Boolean,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val bgColor = when {
+        isFocused -> accent
+        selected -> accent.copy(alpha = 0.3f)
+        else -> Color.Transparent
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = if (isFocused && isBlue) Color.Black else Color.White,
+            fontWeight = if (isFocused || selected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailing != null) trailing()
+    }
+}
