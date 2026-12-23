@@ -1,6 +1,6 @@
 package com.abdoutv.player
 
-import android.view.SurfaceView
+import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -53,6 +53,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -80,7 +82,7 @@ fun PlayerScreen(
     var showBanner by remember { mutableStateOf(false) }
     var bannerTick by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
-    var videoFps by remember { mutableFloatStateOf(0f) }
+    var videoFps by remember { mutableIntStateOf(0) }
     var activeFormat by remember { mutableStateOf(prefs.streamFormat) }
     var retryAttempt by remember { mutableIntStateOf(0) }
     var expiryInfo by remember { mutableStateOf(prefs.cachedExpiry) }
@@ -133,11 +135,6 @@ fun PlayerScreen(
             .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
             .build().apply {
                 playWhenReady = true
-                videoScalingMode = if (prefs.aspectMode == "fill") {
-                    C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-                } else {
-                    C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-                }
             }
     }
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
@@ -148,7 +145,7 @@ fun PlayerScreen(
         activeFormat = fmt
         currentIndex = index
         isBuffering = true
-        videoFps = 0f
+        videoFps = 0
         bannerTick++
         prefs.lastStreamId = ch.id
 
@@ -160,14 +157,43 @@ fun PlayerScreen(
             .setReadTimeoutMs(15000)
 
         val mediaSource = DefaultMediaSourceFactory(dsFactory).createMediaSource(MediaItem.fromUri(url))
-        exoPlayer.videoScalingMode = if (prefs.aspectMode == "fill") {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        } else {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-        }
         exoPlayer.setMediaSource(mediaSource)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
+    }
+
+    // حساب تردد الإطارات الفعلي (FPS) مباشرة من عداد الإطارات المعروضة في Media3
+    LaunchedEffect(exoPlayer, currentIndex) {
+        var lastFrames = -1
+        var lastTime = 0L
+        while (true) {
+            delay(1000L)
+            val headerFps = exoPlayer.videoFormat?.frameRate ?: -1f
+            if (headerFps > 0f) {
+                videoFps = headerFps.roundToInt()
+            } else {
+                val counters = exoPlayer.videoDecoderCounters
+                if (counters != null) {
+                    counters.ensureUpdated()
+                    val nowFrames = counters.renderedOutputBufferCount
+                    val nowTime = SystemClock.elapsedRealtime()
+                    if (lastFrames >= 0 && nowTime > lastTime && nowFrames > lastFrames) {
+                        val calc = ((nowFrames - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
+                        if (calc in 10..120) {
+                            videoFps = when {
+                                calc in 23..26 -> 25
+                                calc in 28..32 -> 30
+                                calc in 47..53 -> 50
+                                calc in 57..63 -> 60
+                                else -> calc
+                            }
+                        }
+                    }
+                    lastFrames = nowFrames
+                    lastTime = nowTime
+                }
+            }
+        }
     }
 
     DisposableEffect(exoPlayer) {
@@ -176,14 +202,10 @@ fun PlayerScreen(
                 isBuffering = (state == Player.STATE_BUFFERING)
                 if (state == Player.STATE_READY) {
                     retryAttempt = 0
-                    val fps = exoPlayer.videoFormat?.frameRate ?: 0f
-                    if (fps > 0f) videoFps = fps
                 }
             }
             override fun onVideoSizeChanged(size: VideoSize) {
                 videoHeight = size.height
-                val fps = exoPlayer.videoFormat?.frameRate ?: 0f
-                if (fps > 0f) videoFps = fps
             }
             override fun onPlayerError(error: PlaybackException) {
                 scope.launch {
@@ -321,7 +343,7 @@ fun PlayerScreen(
         videoHeight > 0 -> "${videoHeight}p SD"
         else -> "LIVE"
     }
-    val fpsLabel = if (videoFps > 0f) "${videoFps.roundToInt()} FPS" else ""
+    val fpsLabel = if (videoFps > 0) "$videoFps FPS" else ""
 
     val currentCh = filteredChannels.getOrNull(currentIndex)
     val currentCatName = if (selectedCatId == "FAV") {
@@ -353,18 +375,32 @@ fun PlayerScreen(
         ) {
             AndroidView(
                 factory = { ctx ->
-                    SurfaceView(ctx).apply {
+                    PlayerView(ctx).apply {
+                        useController = false
+                        isFocusable = false
+                        isFocusableInTouchMode = false
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
-                        exoPlayer.setVideoSurfaceView(this)
+                        player = exoPlayer
+                        resizeMode = if (prefs.aspectMode == "fill") {
+                            AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        } else {
+                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                    }
+                },
+                update = { view ->
+                    view.resizeMode = if (prefs.aspectMode == "fill") {
+                        AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    } else {
+                        AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                 },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // مستقبِل أزرار الريموت عندما تكون القوائم مغلقة فقط (معزول تماماً لمنع التداخل)
             if (!showOverlay) {
                 Box(
                     modifier = Modifier
