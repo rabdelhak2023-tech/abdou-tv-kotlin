@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,7 +77,9 @@ fun ReceiverInfoBanner(
 
     val colors = ThemeHelper.getColors(appTheme, cornerStyle)
     val isExpired = expiryMillis > 0L && nowMillis > expiryMillis
-    val expiryColor = if (isExpired) Color(0xFFFF5252) else Color(0xFFFFAB40)
+    val expiryTextColor = if (isExpired) Color(0xFFFF5252) else Color(0xFFFFAB40)
+    val statusIcon = if (isExpired) Icons.Rounded.Warning else Icons.Rounded.CheckCircle
+    val statusIconColor = if (isExpired) Color(0xFFFFD600) else Color(0xFF00E676)
 
     val chNum = channelNumber.toString().padStart(3, '0')
     val aspectLabel = if (aspectMode == "fill") "FILL" else "FIT"
@@ -160,15 +162,15 @@ fun ReceiverInfoBanner(
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = if (isExpired) Icons.Rounded.EventBusy else Icons.Rounded.EventAvailable,
+                                    imageVector = statusIcon,
                                     contentDescription = null,
-                                    tint = expiryColor,
-                                    modifier = Modifier.size(12.dp)
+                                    tint = statusIconColor,
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "${AppLang.t("expiry")}: $expiryInfo",
-                                    color = expiryColor,
+                                    color = expiryTextColor,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
