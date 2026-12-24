@@ -49,6 +49,7 @@ fun SideSettingsOverlay(
     }
     var clockPosition by remember { mutableStateOf(prefs.clockPosition) }
     var clockAlpha by remember { mutableFloatStateOf(prefs.clockAlpha) }
+    var clockSize by remember { mutableIntStateOf(prefs.clockSize) }
     var streamFormat by remember { mutableStateOf(prefs.streamFormat) }
     var aspectMode by remember { mutableStateOf(prefs.aspectMode) }
     var bannerDuration by remember { mutableIntStateOf(prefs.bannerDuration) }
@@ -436,6 +437,30 @@ fun SideSettingsOverlay(
                             }
                             item {
                                 Spacer(modifier = Modifier.height(4.dp))
+                                Text("حجم خط الساعة (Clock Font Size)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            item {
+                                SubOptionTile("صغير (Small)", null, clockSize == 18, colors) {
+                                    clockSize = 18; prefs.clockSize = 18; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("متوسط (Medium)", null, clockSize == 24, colors) {
+                                    clockSize = 24; prefs.clockSize = 24; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("كبير (Large)", null, clockSize == 32, colors) {
+                                    clockSize = 32; prefs.clockSize = 32; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("كبير جداً (Extra Large)", null, clockSize == 40, colors) {
+                                    clockSize = 40; prefs.clockSize = 40; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text("شفافية الساعة (Clock Opacity)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             item {
@@ -497,6 +522,7 @@ fun SideSettingsOverlay(
                                 }
                             }
                         }
+
                         if (subPage == "sync") {
                             item {
                                 SubOptionTile(AppLang.t("clear_cache"), null, false, colors, Modifier.focusRequester(firstItemFocus)) {
@@ -516,7 +542,6 @@ fun SideSettingsOverlay(
                 }
             }
         }
-
         if (showServerDialog) {
             val existing = editIndex?.let { servers[it] }
             var sName by remember { mutableStateOf(existing?.name ?: "") }
