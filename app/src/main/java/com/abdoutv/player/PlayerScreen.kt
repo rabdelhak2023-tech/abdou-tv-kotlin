@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -163,7 +164,6 @@ fun PlayerScreen(
                 playWhenReady = true
             }
     }
-
     fun checkServerExpired(): Boolean {
         val exp = expiryMillis
         return exp > 0L && System.currentTimeMillis() > exp
@@ -173,7 +173,8 @@ fun PlayerScreen(
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
         val prefFmt = prefs.streamFormat
-        val fmt = overrideFormat ?: (if (prefFmt == "auto") "ts" else prefFmt)
+        val learnedFmt = if (prefFmt == "auto") prefs.getLearnedFormat(ch.id) else null
+        val fmt = overrideFormat ?: learnedFmt ?: (if (prefFmt == "auto") "ts" else prefFmt)
         if (overrideFormat == null) {
             retryAttempt = 0
             hasNoSignal = false
@@ -241,7 +242,6 @@ fun PlayerScreen(
             }
         }
     }
-
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -249,6 +249,10 @@ fun PlayerScreen(
                 if (state == Player.STATE_READY) {
                     retryAttempt = 0
                     hasNoSignal = false
+                    val chId = filteredChannels.getOrNull(currentIndex)?.id
+                    if (chId != null && prefs.streamFormat == "auto") {
+                        prefs.saveLearnedFormat(chId, activeFormat)
+                    }
                 } else if (state == Player.STATE_ENDED) {
                     isBuffering = false
                     hasNoSignal = true
@@ -337,7 +341,6 @@ fun PlayerScreen(
             hasNoSignal = true
         }
     }
-
     LaunchedEffect(Unit) {
         isServerExpired = checkServerExpired()
         loadAll(false)
@@ -447,7 +450,6 @@ fun PlayerScreen(
 
     val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
-
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -507,7 +509,6 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // الساعة الرقمية الصافية بدون إطار بالشفافية والموقع المختار
             val clockPos = remember(settingsTick) { prefs.clockPosition }
             val clockOp = remember(settingsTick) { prefs.clockAlpha }
             if (clockPos != "off" && !showManage) {
@@ -524,10 +525,10 @@ fun PlayerScreen(
                 val clockStr = String.format("%02d:%02d", h12, cal.get(Calendar.MINUTE))
 
                 val clockAlign = when (clockPos) {
-                    "top_left" -> Alignment.TopLeft
-                    "bottom_right" -> Alignment.BottomRight
-                    "bottom_left" -> Alignment.BottomLeft
-                    else -> Alignment.TopRight
+                    "top_left" -> BiasAlignment(-1f, -1f)
+                    "bottom_right" -> BiasAlignment(1f, 1f)
+                    "bottom_left" -> BiasAlignment(-1f, 1f)
+                    else -> BiasAlignment(1f, -1f)
                 }
                 val bottomPad = if ((clockPos == "bottom_left" || clockPos == "bottom_right") && (showBanner || showOverlay)) 96.dp else 16.dp
 
@@ -630,7 +631,6 @@ fun PlayerScreen(
                     isVisible = showBanner || showOverlay
                 )
             }
-
             if (showOverlay && !showSettings && !showManage) {
                 Row(
                     modifier = Modifier
@@ -768,7 +768,6 @@ fun PlayerScreen(
                                     onClick = { openSideSettings() }
                                 )
                             }
-
                             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                             LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
                                 itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
@@ -852,7 +851,6 @@ fun PlayerScreen(
         }
     }
 }
-
 @Composable
 private fun TopHeaderIconBtn(
     icon: ImageVector,
@@ -923,4 +921,3 @@ private fun TvListItem(
         if (trailing != null) trailing()
     }
 }
-
