@@ -8,11 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +45,7 @@ fun SideSettingsOverlay(
 
     var appLang by remember { mutableStateOf(prefs.appLang) }
     var appTheme by remember { mutableStateOf(prefs.appTheme) }
+    var cornerStyle by remember { mutableStateOf(prefs.cornerStyle) }
     var streamFormat by remember { mutableStateOf(prefs.streamFormat) }
     var aspectMode by remember { mutableStateOf(prefs.aspectMode) }
     var bannerDuration by remember { mutableIntStateOf(prefs.bannerDuration) }
@@ -85,10 +85,7 @@ fun SideSettingsOverlay(
         }
     }
 
-    val isBlue = appTheme == "blue"
-    val panelBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.95f) else Color(0xFF141414).copy(alpha = 0.95f)
-    val cardColor = if (isBlue) Color(0xFF112240) else Color(0xFF1F1F1F)
-    val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
+    val colors = ThemeHelper.getColors(appTheme, cornerStyle)
 
     val headerTitle = when (subPage) {
         "servers" -> AppLang.t("saved_servers_sec")
@@ -108,9 +105,9 @@ fun SideSettingsOverlay(
                 modifier = Modifier
                     .width(340.dp)
                     .fillMaxHeight(),
-                shape = RoundedCornerShape(16.dp),
-                color = panelBg,
-                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f)),
+                shape = colors.panelShape,
+                color = colors.panelBg,
+                border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.85f)),
                 shadowElevation = 14.dp
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -124,7 +121,7 @@ fun SideSettingsOverlay(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(colors.itemShape)
                                 .clickable {
                                     if (subPage != "main") subPage = "main" else onClose()
                                 },
@@ -133,7 +130,7 @@ fun SideSettingsOverlay(
                             Icon(
                                 imageVector = if (subPage != "main") Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Close,
                                 contentDescription = null,
-                                tint = accentColor,
+                                tint = colors.accent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -159,8 +156,8 @@ fun SideSettingsOverlay(
                         if (subPage == "main") {
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = cardColor,
+                                    shape = colors.itemShape,
+                                    color = colors.cardBg,
                                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
                                 ) {
                                     Row(
@@ -183,8 +180,7 @@ fun SideSettingsOverlay(
                                     icon = Icons.Rounded.Dns,
                                     title = AppLang.t("saved_servers_sec"),
                                     subtitle = prefs.username,
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    colors = colors,
                                     modifier = Modifier.focusRequester(firstItemFocus),
                                     onClick = { subPage = "servers" }
                                 )
@@ -195,8 +191,7 @@ fun SideSettingsOverlay(
                                     icon = Icons.Rounded.LiveTv,
                                     title = AppLang.t("format_sec"),
                                     subtitle = "${streamFormat.uppercase()} • ${if (aspectMode == "fill") "FILL" else "FIT"}",
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    colors = colors,
                                     onClick = { subPage = "player" }
                                 )
                             }
@@ -205,9 +200,8 @@ fun SideSettingsOverlay(
                                 MainMenuTile(
                                     icon = Icons.Rounded.Palette,
                                     title = AppLang.t("theme_sec"),
-                                    subtitle = "${appLang.uppercase()} • ${bannerDuration}s",
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    subtitle = "${appLang.uppercase()} • $appTheme • $cornerStyle",
+                                    colors = colors,
                                     onClick = { subPage = "appearance" }
                                 )
                             }
@@ -217,8 +211,7 @@ fun SideSettingsOverlay(
                                     icon = Icons.Rounded.Tune,
                                     title = AppLang.t("manage_sec"),
                                     subtitle = AppLang.t("manage_tile"),
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    colors = colors,
                                     onClick = onOpenManage
                                 )
                             }
@@ -228,8 +221,7 @@ fun SideSettingsOverlay(
                                     icon = Icons.Rounded.CleaningServices,
                                     title = AppLang.t("sync_sec"),
                                     subtitle = AppLang.t("clear_cache"),
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    colors = colors,
                                     onClick = { subPage = "sync" }
                                 )
                             }
@@ -240,8 +232,7 @@ fun SideSettingsOverlay(
                                     title = "+ ${AppLang.t("add_server")}",
                                     subtitle = null,
                                     selected = false,
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    colors = colors,
                                     modifier = Modifier.focusRequester(firstItemFocus),
                                     onClick = { editIndex = null; showServerDialog = true }
                                 )
@@ -250,8 +241,8 @@ fun SideSettingsOverlay(
                                 val srv = servers[idx]
                                 val isCurrent = srv.url == prefs.serverUrl && srv.user == prefs.username
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = cardColor,
+                                    shape = colors.itemShape,
+                                    color = colors.cardBg,
                                     border = BorderStroke(1.dp, if (isCurrent) Color(0xFF69F0AE) else Color.White.copy(alpha = 0.1f))
                                 ) {
                                     Row(
@@ -317,106 +308,135 @@ fun SideSettingsOverlay(
 
                         if (subPage == "player") {
                             item {
-                                Text(AppLang.t("format_sec"), color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(AppLang.t("format_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             item {
-                                SubOptionTile("Auto (TS / HLS)", "تبديل تلقائي ذكي حسب القناة", streamFormat == "auto", accentColor, isBlue, Modifier.focusRequester(firstItemFocus)) {
+                                SubOptionTile("Auto (TS / HLS)", "تبديل تلقائي ذكي حسب القناة", streamFormat == "auto", colors, Modifier.focusRequester(firstItemFocus)) {
                                     streamFormat = "auto"; prefs.streamFormat = "auto"; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile("MPEG-TS (ts)", AppLang.t("format_ts_sub"), streamFormat == "ts", accentColor, isBlue) {
+                                SubOptionTile("MPEG-TS (ts)", AppLang.t("format_ts_sub"), streamFormat == "ts", colors) {
                                     streamFormat = "ts"; prefs.streamFormat = "ts"; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile("HLS (m3u8)", AppLang.t("format_hls_sub"), streamFormat == "m3u8", accentColor, isBlue) {
+                                SubOptionTile("HLS (m3u8)", AppLang.t("format_hls_sub"), streamFormat == "m3u8", colors) {
                                     streamFormat = "m3u8"; prefs.streamFormat = "m3u8"; onPrefsChanged()
                                 }
                             }
                             item {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(AppLang.t("aspect_sec"), color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(AppLang.t("aspect_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             item {
-                                SubOptionTile(AppLang.t("aspect_fill"), null, aspectMode == "fill", accentColor, isBlue) {
+                                SubOptionTile(AppLang.t("aspect_fill"), null, aspectMode == "fill", colors) {
                                     aspectMode = "fill"; prefs.aspectMode = "fill"; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile(AppLang.t("aspect_fit"), null, aspectMode == "contain", accentColor, isBlue) {
+                                SubOptionTile(AppLang.t("aspect_fit"), null, aspectMode == "contain", colors) {
                                     aspectMode = "contain"; prefs.aspectMode = "contain"; onPrefsChanged()
                                 }
                             }
                             item {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(AppLang.t("ua_sec"), color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(AppLang.t("ua_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             item {
-                                SubOptionTile("TiviMate Player", null, userAgent.contains("TiviMate"), accentColor, isBlue) {
+                                SubOptionTile("TiviMate Player", null, userAgent.contains("TiviMate"), colors) {
                                     userAgent = "TiviMate/4.7.0 (Linux; Android)"; prefs.userAgent = userAgent; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile("VLC Media Player", null, userAgent.contains("VLC"), accentColor, isBlue) {
+                                SubOptionTile("VLC Media Player", null, userAgent.contains("VLC"), colors) {
                                     userAgent = "VLC/3.0.18 LibVLC/3.0.18"; prefs.userAgent = userAgent; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile("ExoPlayer / Android TV", null, userAgent.contains("ExoPlayer"), accentColor, isBlue) {
+                                SubOptionTile("ExoPlayer / Android TV", null, userAgent.contains("ExoPlayer"), colors) {
                                     userAgent = "ExoPlayerLib/2.19.1 (Linux; Android)"; prefs.userAgent = userAgent; onPrefsChanged()
                                 }
                             }
                         }
                         if (subPage == "appearance") {
                             item {
-                                Text(AppLang.t("lang_sec"), color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(AppLang.t("theme_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             item {
-                                SubOptionTile("العربية (Arabic)", null, appLang == "ar", accentColor, isBlue, Modifier.focusRequester(firstItemFocus)) {
+                                SubOptionTile(AppLang.t("theme_dark"), null, appTheme == "dark", colors, Modifier.focusRequester(firstItemFocus)) {
+                                    appTheme = "dark"; prefs.appTheme = "dark"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile(AppLang.t("theme_blue"), null, appTheme == "blue", colors) {
+                                    appTheme = "blue"; prefs.appTheme = "blue"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("الزمردي الحديث (Emerald Green)", null, appTheme == "green", colors) {
+                                    appTheme = "green"; prefs.appTheme = "green"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("الذهبي الفاخر (Royal Gold)", null, appTheme == "gold", colors) {
+                                    appTheme = "gold"; prefs.appTheme = "gold"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("شكل الزوايا (Corner Style)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            item {
+                                SubOptionTile("زوايا منحنية (Rounded)", null, cornerStyle == "rounded", colors) {
+                                    cornerStyle = "rounded"; prefs.cornerStyle = "rounded"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("زوايا حادة (Sharp)", null, cornerStyle == "sharp", colors) {
+                                    cornerStyle = "sharp"; prefs.cornerStyle = "sharp"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("هندسي فني (Cut Corner)", null, cornerStyle == "cut", colors) {
+                                    cornerStyle = "cut"; prefs.cornerStyle = "cut"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(AppLang.t("lang_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            item {
+                                SubOptionTile("العربية (Arabic)", null, appLang == "ar", colors) {
                                     appLang = "ar"; prefs.appLang = "ar"; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile("English (الإنجليزية)", null, appLang == "en", accentColor, isBlue) {
+                                SubOptionTile("English (الإنجليزية)", null, appLang == "en", colors) {
                                     appLang = "en"; prefs.appLang = "en"; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile("Français (الفرنسية)", null, appLang == "fr", accentColor, isBlue) {
+                                SubOptionTile("Français (الفرنسية)", null, appLang == "fr", colors) {
                                     appLang = "fr"; prefs.appLang = "fr"; onPrefsChanged()
                                 }
                             }
                             item {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(AppLang.t("theme_sec"), color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(AppLang.t("banner_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             item {
-                                SubOptionTile(AppLang.t("theme_dark"), null, appTheme == "dark", accentColor, isBlue) {
-                                    appTheme = "dark"; prefs.appTheme = "dark"; onPrefsChanged()
-                                }
-                            }
-                            item {
-                                SubOptionTile(AppLang.t("theme_blue"), null, appTheme == "blue", accentColor, isBlue) {
-                                    appTheme = "blue"; prefs.appTheme = "blue"; onPrefsChanged()
-                                }
-                            }
-                            item {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(AppLang.t("banner_sec"), color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                            item {
-                                SubOptionTile(AppLang.t("sec_3"), null, bannerDuration == 3, accentColor, isBlue) {
+                                SubOptionTile(AppLang.t("sec_3"), null, bannerDuration == 3, colors) {
                                     bannerDuration = 3; prefs.bannerDuration = 3; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile(AppLang.t("sec_5"), null, bannerDuration == 5, accentColor, isBlue) {
+                                SubOptionTile(AppLang.t("sec_5"), null, bannerDuration == 5, colors) {
                                     bannerDuration = 5; prefs.bannerDuration = 5; onPrefsChanged()
                                 }
                             }
                             item {
-                                SubOptionTile(AppLang.t("sec_8"), null, bannerDuration == 8, accentColor, isBlue) {
+                                SubOptionTile(AppLang.t("sec_8"), null, bannerDuration == 8, colors) {
                                     bannerDuration = 8; prefs.bannerDuration = 8; onPrefsChanged()
                                 }
                             }
@@ -424,14 +444,14 @@ fun SideSettingsOverlay(
 
                         if (subPage == "sync") {
                             item {
-                                SubOptionTile(AppLang.t("clear_cache"), null, false, accentColor, isBlue, Modifier.focusRequester(firstItemFocus)) {
+                                SubOptionTile(AppLang.t("clear_cache"), null, false, colors, Modifier.focusRequester(firstItemFocus)) {
                                     prefs.clearStreamCache()
                                     onRefreshChannels()
                                     onClose()
                                 }
                             }
                             item {
-                                SubOptionTile(AppLang.t("logout_all"), null, false, Color(0xFFFF5252), false) {
+                                SubOptionTile(AppLang.t("logout_all"), null, false, colors.copy(accent = Color(0xFFFF5252), onAccent = Color.White)) {
                                     prefs.clearAll()
                                     onLogoutAll()
                                 }
@@ -451,7 +471,7 @@ fun SideSettingsOverlay(
 
             AlertDialog(
                 onDismissRequest = { showServerDialog = false },
-                containerColor = cardColor,
+                containerColor = colors.cardBg,
                 title = { Text(if (editIndex != null) AppLang.t("edit_server") else AppLang.t("add_server"), color = Color.White) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -463,7 +483,7 @@ fun SideSettingsOverlay(
                 },
                 confirmButton = {
                     Button(
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
                         onClick = {
                             if (sUrl.isNotBlank() && sUser.isNotBlank() && sPass.isNotBlank()) {
                                 val updated = ServerItem(
@@ -493,7 +513,7 @@ fun SideSettingsOverlay(
                             }
                         }
                     ) {
-                        Text(if (editIndex != null) AppLang.t("save") else AppLang.t("save_and_run"), color = if (isBlue) Color.Black else Color.White)
+                        Text(if (editIndex != null) AppLang.t("save") else AppLang.t("save_and_run"), color = colors.onAccent)
                     }
                 },
                 dismissButton = {
@@ -508,8 +528,7 @@ private fun MainMenuTile(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    accent: Color,
-    isBlue: Boolean,
+    colors: AppColors,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -517,9 +536,9 @@ private fun MainMenuTile(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isFocused) accent else Color.White.copy(alpha = 0.06f))
-            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier)
+            .clip(colors.itemShape)
+            .background(if (isFocused) colors.accent else Color.White.copy(alpha = 0.06f))
+            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, colors.itemShape) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
@@ -529,14 +548,14 @@ private fun MainMenuTile(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isFocused && isBlue) Color.Black else (if (isFocused) Color.White else accent),
+            tint = if (isFocused) colors.onAccent else colors.accent,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = if (isFocused && isBlue) Color.Black else Color.White,
+                color = if (isFocused) colors.onAccent else Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -544,7 +563,7 @@ private fun MainMenuTile(
             )
             Text(
                 text = subtitle,
-                color = if (isFocused && isBlue) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.6f),
+                color = if (isFocused) colors.onAccent.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.6f),
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -553,7 +572,7 @@ private fun MainMenuTile(
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = if (isFocused && isBlue) Color.Black else Color.White.copy(alpha = 0.6f),
+            tint = if (isFocused) colors.onAccent else Color.White.copy(alpha = 0.6f),
             modifier = Modifier.size(18.dp)
         )
     }
@@ -564,23 +583,22 @@ private fun SubOptionTile(
     title: String,
     subtitle: String?,
     selected: Boolean,
-    accent: Color,
-    isBlue: Boolean,
+    colors: AppColors,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val bgColor = when {
-        isFocused -> accent
-        selected -> accent.copy(alpha = 0.25f)
+        isFocused -> colors.accent
+        selected -> colors.accent.copy(alpha = 0.25f)
         else -> Color.White.copy(alpha = 0.05f)
     }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(colors.itemShape)
             .background(bgColor)
-            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier)
+            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, colors.itemShape) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
@@ -590,14 +608,14 @@ private fun SubOptionTile(
         Icon(
             imageVector = if (selected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (isFocused && isBlue) Color.Black else (if (isFocused || selected) Color.White else Color.White.copy(alpha = 0.5f)),
+            tint = if (isFocused) colors.onAccent else (if (selected) colors.accent else Color.White.copy(alpha = 0.5f)),
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = if (isFocused && isBlue) Color.Black else Color.White,
+                color = if (isFocused) colors.onAccent else Color.White,
                 fontWeight = if (isFocused || selected) FontWeight.Bold else FontWeight.Normal,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -606,7 +624,7 @@ private fun SubOptionTile(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    color = if (isFocused && isBlue) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.6f),
+                    color = if (isFocused) colors.onAccent.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.6f),
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
