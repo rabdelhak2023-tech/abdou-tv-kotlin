@@ -111,7 +111,7 @@ fun PlayerScreen(
     var categories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
     var allChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var filteredChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
-    var favorites by remember { mutableStateOf(prefs.getFavorites().toSet()) }
+    var globalFavorites by remember { mutableStateOf(prefs.getGlobalFavorites().toList()) }
 
     var selectedCatId by remember { mutableStateOf("") }
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -189,6 +189,12 @@ fun PlayerScreen(
         return exp > 0L && System.currentTimeMillis() > exp
     }
 
+    fun isFavChannel(ch: ChannelItem): Boolean {
+        val sUrl = ch.serverUrl.ifEmpty { prefs.serverUrl }
+        val sUser = ch.username.ifEmpty { prefs.username }
+        return globalFavorites.any { it.id == ch.id && it.serverUrl == sUrl && it.username == sUser }
+    }
+
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
@@ -212,7 +218,11 @@ fun PlayerScreen(
         }
         isOffline = false
 
-        val url = XtreamApi.buildStreamUrl(prefs.serverUrl, prefs.username, prefs.password, ch.id, fmt)
+        val targetUrl = ch.serverUrl.ifEmpty { prefs.serverUrl }
+        val targetUser = ch.username.ifEmpty { prefs.username }
+        val targetPass = ch.password.ifEmpty { prefs.password }
+
+        val url = XtreamApi.buildStreamUrl(targetUrl, targetUser, targetPass, ch.id, fmt)
         val dsFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(prefs.userAgent)
             .setAllowCrossProtocolRedirects(true)
@@ -308,7 +318,11 @@ fun PlayerScreen(
                         isBuffering = false
                         return@launch
                     }
-                    if (checkServerExpired()) {
+                    val playingCh = filteredChannels.getOrNull(currentIndex)
+                    val isExternalServer = playingCh != null && playingCh.serverUrl.isNotEmpty() &&
+                        (playingCh.serverUrl != prefs.serverUrl || playingCh.username != prefs.username)
+
+                    if (!isExternalServer && checkServerExpired()) {
                         isServerExpired = true
                         isBuffering = false
                         hasNoSignal = true
@@ -356,20 +370,20 @@ fun PlayerScreen(
 
             val visCats = rawCats.filterNot { hiddenCats.contains(it.id) }
             val visChans = rawChans.filterNot { hiddenChans.contains(it.id) || hiddenCats.contains(it.categoryId) }
-            val favs = prefs.getFavorites()
+            val favList = prefs.getGlobalFavorites().toList()
 
             val lastId = prefs.lastStreamId
             val lastCh = visChans.find { it.id == lastId }
             val targetCat = lastCh?.categoryId ?: (visCats.firstOrNull()?.id ?: "FAV")
             val filtered = if (targetCat == "FAV") {
-                visChans.filter { favs.contains(it.id) }
+                favList
             } else {
                 visChans.filter { it.categoryId == targetCat }
             }
 
             categories = visCats
             allChannels = visChans
-            favorites = favs
+            globalFavorites = favList
             selectedCatId = targetCat
             filteredChannels = filtered
             isLoading = false
@@ -410,7 +424,7 @@ fun PlayerScreen(
     fun selectCategory(catId: String) {
         selectedCatId = catId
         filteredChannels = if (catId == "FAV") {
-            allChannels.filter { favorites.contains(it.id) }
+            globalFavorites
         } else {
             allChannels.filter { it.categoryId == catId }
         }
@@ -493,7 +507,8 @@ fun PlayerScreen(
 
     val currentCh = filteredChannels.getOrNull(currentIndex)
     val currentCatName = if (selectedCatId == "FAV") {
-        AppLang.t("favorites")
+        val srvLabel = currentCh?.serverName.orEmpty()
+        if (srvLabel.isNotEmpty()) "${AppLang.t("favorites")} • $srvLabel" else AppLang.t("favorites")
     } else {
         categories.find { it.id == currentCh?.categoryId }?.name ?: AppLang.t("live_broadcast")
     }
@@ -643,7 +658,6 @@ fun PlayerScreen(
                 CircularProgressIndicator(color = colors.accent, modifier = Modifier.align(Alignment.Center))
             }
 
-            // رسائل الحالة في وسط الشاشة: بدون إطار وباللغة المختارة مباشرة
             val currentLang = remember(settingsTick) { prefs.appLang }
             val expiredNow = isServerExpired || checkServerExpired()
             if ((isOffline || hasNoSignal || expiredNow) && !isLoading && !isBuffering) {
@@ -734,7 +748,7 @@ fun PlayerScreen(
                                     item(key = "FAV") {
                                         val isSel = selectedCatId == "FAV"
                                         TvListItem(
-                                            title = AppLang.t("favorites"),
+                                            title = "${AppLang.t("favorites")} (${globalFavorites.size})",
                                             selected = isSel,
                                             colors = colors,
                                             modifier = if (isSel) Modifier.focusRequester(activeCatFocus) else Modifier,
@@ -832,9 +846,9 @@ fun PlayerScreen(
                             }
                             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                             LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
-                                itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
+                                itemsIndexed(filteredChannels, key = { idx, ch -> "${ch.id}_${ch.serverUrl}_$idx" }) { idx, ch ->
                                     val isPlay = idx == currentIndex
-                                    val isFav = favorites.contains(ch.id)
+                                    val isFav = isFavChannel(ch)
                                     TvListItem(
                                         title = "${idx + 1}. ${ch.name}",
                                         selected = isPlay,
@@ -851,14 +865,60 @@ fun PlayerScreen(
                                                 } else Modifier
                                             ),
                                         trailing = {
-                                            Icon(
-                                                if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                                contentDescription = null,
-                                                tint = if (isFav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.38f),
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clickable { favorites = prefs.toggleFavorite(ch.id) }
-                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (selectedCatId == "FAV") {
+                                                    if (idx > 0) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                                                            contentDescription = null,
+                                                            tint = Color.White.copy(alpha = 0.75f),
+                                                            modifier = Modifier
+                                                                .size(20.dp)
+                                                                .clickable {
+                                                                    val updated = prefs.moveGlobalFavorite(idx, idx - 1)
+                                                                    globalFavorites = updated
+                                                                    filteredChannels = updated
+                                                                    if (currentIndex == idx) currentIndex = idx - 1
+                                                                    else if (currentIndex == idx - 1) currentIndex = idx
+                                                                }
+                                                        )
+                                                    }
+                                                    if (idx < filteredChannels.lastIndex) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                            contentDescription = null,
+                                                            tint = Color.White.copy(alpha = 0.75f),
+                                                            modifier = Modifier
+                                                                .size(20.dp)
+                                                                .clickable {
+                                                                    val updated = prefs.moveGlobalFavorite(idx, idx + 1)
+                                                                    globalFavorites = updated
+                                                                    filteredChannels = updated
+                                                                    if (currentIndex == idx) currentIndex = idx + 1
+                                                                    else if (currentIndex == idx + 1) currentIndex = idx
+                                                                }
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                }
+                                                Icon(
+                                                    if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                    contentDescription = null,
+                                                    tint = if (isFav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.38f),
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .clickable {
+                                                            val updated = prefs.toggleGlobalFavorite(ch)
+                                                            globalFavorites = updated
+                                                            if (selectedCatId == "FAV") {
+                                                                filteredChannels = updated
+                                                                if (currentIndex >= updated.size) {
+                                                                    currentIndex = (updated.size - 1).coerceAtLeast(0)
+                                                                }
+                                                            }
+                                                        }
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             if (isPlay) {
