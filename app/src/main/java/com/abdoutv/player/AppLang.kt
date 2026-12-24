@@ -1,220 +1,87 @@
 package com.abdoutv.player
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.LayoutDirection
 
 object AppLang {
-    var current by mutableStateOf("ar")
+    var current: String = "ar"
 
-    val isRtl: Boolean get() = current == "ar"
+    val isRtl: Boolean
+        get() = current == "ar"
+
     val layoutDirection: LayoutDirection
         get() = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    private val daysAr = listOf("الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
-    private val daysEn = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-    private val daysFr = listOf("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
+    private val strings: Map<String, Map<String, String>> = mapOf(
+        "app_name" to mapOf("ar" to "عبدو تي في", "en" to "Abdou TV", "fr" to "Abdou TV"),
+        "login_sub" to mapOf("ar" to "أدخل بيانات اشتراك Xtream Codes", "en" to "Enter your Xtream Codes subscription", "fr" to "Entrez votre abonnement Xtream Codes"),
+        "server_name_hint" to mapOf("ar" to "اسم السيرفر (اختياري)", "en" to "Server Name (Optional)", "fr" to "Nom du serveur (Optionnel)"),
+        "server_url" to mapOf("ar" to "رابط السيرفر (Host URL)", "en" to "Server URL (Host)", "fr" to "URL du serveur (Hôte)"),
+        "username" to mapOf("ar" to "اسم المستخدم (Username)", "en" to "Username", "fr" to "Nom d'utilisateur"),
+        "password" to mapOf("ar" to "كلمة المرور (Password)", "en" to "Password", "fr" to "Mot de passe"),
+        "connect_btn" to mapOf("ar" to "اتصال وتشغيل البث", "en" to "Connect & Watch", "fr" to "Se connecter et regarder"),
+        "fill_all" to mapOf("ar" to "يرجى ملء الرابط واسم المستخدم وكلمة المرور", "en" to "Please fill URL, username and password", "fr" to "Veuillez remplir l'URL, le nom et le mot de passe"),
+        "conn_failed" to mapOf("ar" to "تعذّر الاتصال بالسيرفر، تأكد من البيانات", "en" to "Connection failed, check credentials", "fr" to "Échec de connexion, vérifiez vos identifiants"),
+        "groups" to mapOf("ar" to "المجموعات", "en" to "Groups", "fr" to "Groupes"),
+        "favorites" to mapOf("ar" to "★ المفضلة", "en" to "★ Favorites", "fr" to "★ Favoris"),
+        "no_channels" to mapOf("ar" to "لا توجد قنوات", "en" to "No channels", "fr" to "Aucune chaîne"),
+        "no_signal" to mapOf("ar" to "لا توجد إشارة", "en" to "No Signal", "fr" to "Aucun signal"),
+        "server_expired" to mapOf("ar" to "انتهت صلاحية السيرفر", "en" to "Server Expired", "fr" to "Abonnement expiré"),
+        "no_internet" to mapOf("ar" to "لا يوجد إنترنت", "en" to "No Internet Connection", "fr" to "Pas de connexion Internet"),
+        "live_broadcast" to mapOf("ar" to "بث مباشر", "en" to "Live Broadcast", "fr" to "Diffusion en direct"),
+        "settings_title" to mapOf("ar" to "إعدادات عبدو تي في", "en" to "Abdou TV Settings", "fr" to "Paramètres Abdou TV"),
+        "saved_servers_sec" to mapOf("ar" to "السيرفرات المحفوظة والاشتراك", "en" to "Saved Servers & Subscription", "fr" to "Serveurs enregistrés et abonnement"),
+        "add_server" to mapOf("ar" to "إضافة سيرفر جديد", "en" to "Add New Server", "fr" to "Ajouter un serveur"),
+        "edit_server" to mapOf("ar" to "تعديل بيانات السيرفر", "en" to "Edit Server Details", "fr" to "Modifier le serveur"),
+        "save_and_run" to mapOf("ar" to "حفظ وتشغيل", "en" to "Save & Connect", "fr" to "Enregistrer et lancer"),
+        "save" to mapOf("ar" to "حفظ", "en" to "Save", "fr" to "Enregistrer"),
+        "cancel" to mapOf("ar" to "إلغاء", "en" to "Cancel", "fr" to "Annuler"),
+        "status" to mapOf("ar" to "الحالة", "en" to "Status", "fr" to "Statut"),
+        "expiry" to mapOf("ar" to "الانتهاء", "en" to "Expiry", "fr" to "Expiration"),
+        "active" to mapOf("ar" to "نشط", "en" to "Active", "fr" to "Actif"),
+        "unlimited" to mapOf("ar" to "غير محدود", "en" to "Unlimited", "fr" to "Illimité"),
+        "checking" to mapOf("ar" to "جاري الفحص...", "en" to "Checking...", "fr" to "Vérification..."),
+        "fetch_failed" to mapOf("ar" to "تعذر جلب الحالة", "en" to "Unable to fetch status", "fr" to "Impossible de récupérer le statut"),
+        "lang_sec" to mapOf("ar" to "لغة التطبيق", "en" to "App Language", "fr" to "Langue de l'application"),
+        "theme_sec" to mapOf("ar" to "الثيم والمظهر", "en" to "Theme & Appearance", "fr" to "Thème et apparence"),
+        "theme_dark" to mapOf("ar" to "الداكن الكلاسيكي (أحمر)", "en" to "Classic Dark (Red)", "fr" to "Sombre Classique (Rouge)"),
+        "theme_blue" to mapOf("ar" to "الليلي الملكي (أزرق)", "en" to "Royal Night (Blue)", "fr" to "Nuit Royale (Bleu)"),
+        "format_sec" to mapOf("ar" to "صيغة البث", "en" to "Stream Format", "fr" to "Format de diffusion"),
+        "format_ts_sub" to mapOf("ar" to "الأسرع والأكثر استقراراً", "en" to "Fastest & most stable", "fr" to "Le plus rapide et stable"),
+        "format_hls_sub" to mapOf("ar" to "متوافق مع الشبكات المتقطعة", "en" to "Best for unstable networks", "fr" to "Idéal pour réseaux instables"),
+        "aspect_sec" to mapOf("ar" to "حجم شاشة العرض", "en" to "Screen Aspect Ratio", "fr" to "Format d'écran"),
+        "aspect_fill" to mapOf("ar" to "ملء الشاشة بالكامل (Fill)", "en" to "Full Screen Stretch (Fill)", "fr" to "Plein écran étiré (Fill)"),
+        "aspect_fit" to mapOf("ar" to "الأبعاد الأصلية (Fit)", "en" to "Original Aspect (Fit)", "fr" to "Format d'origine (Fit)"),
+        "banner_sec" to mapOf("ar" to "مدة ظهور شريط المعلومات", "en" to "Info Banner Duration", "fr" to "Durée de la bannière info"),
+        "sec_3" to mapOf("ar" to "3 ثوانٍ", "en" to "3 Seconds", "fr" to "3 Secondes"),
+        "sec_5" to mapOf("ar" to "5 ثوانٍ", "en" to "5 Seconds", "fr" to "5 Secondes"),
+        "sec_8" to mapOf("ar" to "8 ثوانٍ", "en" to "8 Seconds", "fr" to "8 Secondes"),
+        "ua_sec" to mapOf("ar" to "تعريف المشغّل (User-Agent)", "en" to "Player User-Agent", "fr" to "Agent utilisateur (User-Agent)"),
+        "manage_sec" to mapOf("ar" to "إدارة المحتوى", "en" to "Content Management", "fr" to "Gestion du contenu"),
+        "manage_tile" to mapOf("ar" to "إخفاء وإظهار المجموعات والقنوات", "en" to "Hide & Show Groups and Channels", "fr" to "Masquer et afficher groupes et chaînes"),
+        "sync_sec" to mapOf("ar" to "المزامنة والحساب", "en" to "Sync & Account", "fr" to "Synchronisation et compte"),
+        "clear_cache" to mapOf("ar" to "تحديث القنوات ومسح الكاش", "en" to "Refresh Channels & Clear Cache", "fr" to "Actualiser les chaînes et vider le cache"),
+        "logout_all" to mapOf("ar" to "تسجيل الخروج وحذف الكل", "en" to "Logout & Delete All", "fr" to "Déconnexion et tout supprimer"),
+        "manage_title" to mapOf("ar" to "إدارة المجموعات والقنوات", "en" to "Manage Groups & Channels", "fr" to "Gérer les groupes et chaînes"),
+        "all_groups" to mapOf("ar" to "كل المجموعات", "en" to "All Groups", "fr" to "Tous les groupes"),
+        "search_hint" to mapOf("ar" to "ابحث عن مجموعة أو قناة...", "en" to "Search group or channel...", "fr" to "Rechercher un groupe ou une chaîne...")
+    )
 
-    fun dayName(dayOfWeekZeroBasedMon: Int): String {
-        val idx = dayOfWeekZeroBasedMon.coerceIn(0, 6)
-        return when (current) {
-            "en" -> daysEn[idx]
-            "fr" -> daysFr[idx]
-            else -> daysAr[idx]
-        }
-    }
+    private val days: Map<String, List<String>> = mapOf(
+        "ar" to listOf("الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"),
+        "en" to listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
+        "fr" to listOf("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
+    )
+
+    fun t(key: String): String = strings[key]?.get(current) ?: strings[key]?.get("ar") ?: key
+
+    fun dayName(monZeroIdx: Int): String = (days[current] ?: days["ar"]!!)[monZeroIdx.coerceIn(0, 6)]
 
     fun period(hour24: Int): String {
-        return if (current == "ar") {
-            if (hour24 >= 12) "م" else "ص"
-        } else {
-            if (hour24 >= 12) "PM" else "AM"
+        val isAm = hour24 < 12
+        return when (current) {
+            "en" -> if (isAm) "AM" else "PM"
+            "fr" -> if (isAm) "Matin" else "Soir"
+            else -> if (isAm) "صباحاً" else "مساءً"
         }
     }
-
-    fun t(key: String): String = strings[current]?.get(key) ?: strings["ar"]?.get(key) ?: key
-
-    private val strings = mapOf(
-        "ar" to mapOf(
-            "app_name" to "عبدو تي في",
-            "login_title" to "تفعيل البث المباشر",
-            "server_url" to "رابط السيرفر (http://domain:port)",
-            "username" to "اسم المستخدم (Username)",
-            "password" to "كلمة المرور (Password)",
-            "login_btn" to "دخول ومشاهدة",
-            "main_server" to "السيرفر الرئيسي",
-            "groups" to "المجموعات",
-            "channels" to "القنوات",
-            "favorites" to "❤️ المفضلة",
-            "no_channels" to "لا توجد قنوات",
-            "general" to "عام",
-            "live_broadcast" to "البث المباشر",
-            "settings_title" to "إعدادات التطبيق",
-            "sub_status_sec" to "حالة الاشتراك والسيرفر الحالي",
-            "checking" to "جاري الفحص...",
-            "unlimited" to "غير محدود",
-            "active" to "نشط (Active)",
-            "unknown" to "غير معروف",
-            "fetch_failed" to "تعذر جلب الحالة",
-            "status" to "الحالة",
-            "expiry" to "الانتهاء",
-            "connections" to "المتصلون",
-            "user_label" to "المستخدم",
-            "saved_servers_sec" to "السيرفرات المحفوظة والتبديل",
-            "active_badge" to "نشط",
-            "add_server" to "إضافة سيرفر ثاني / جديد",
-            "edit_server" to "تعديل السيرفر",
-            "server_name_hint" to "اسم السيرفر",
-            "save_and_run" to "حفظ وتشغيل",
-            "cancel" to "إلغاء",
-            "save" to "حفظ",
-            "delete" to "حذف",
-            "lang_sec" to "لغة التطبيق (Language)",
-            "theme_sec" to "مظهر ولون التطبيق",
-            "theme_dark" to "الوضع الداكن الكلاسيكي (أسود وأحمر)",
-            "theme_blue" to "الوضع الليلي الملكي (أزرق داكن)",
-            "manage_sec" to "إدارة القنوات والمجموعات",
-            "manage_tile" to "ترتيب وحذف وتعديل أسماء القنوات والمجموعات",
-            "format_sec" to "صيغة البث الافتراضية",
-            "format_ts_sub" to "الأعلى جودة والأسرع في التنقل",
-            "format_hls_sub" to "صيغة HLS المتكيفة",
-            "aspect_sec" to "حجم شاشة العرض",
-            "aspect_fill" to "ملء الشاشة بالكامل (Fill Screen)",
-            "aspect_fit" to "الأبعاد الأصلية للقناة (Original Fit)",
-            "banner_sec" to "مدة ظهور شريط معلومات القناة",
-            "sec_3" to "3 ثوانٍ (سريع)",
-            "sec_5" to "5 ثوانٍ (متوسط)",
-            "sec_8" to "8 ثوانٍ (طويل)",
-            "ua_sec" to "تعريف المشغّل (User-Agent)",
-            "sync_sec" to "المزامنة والصيانة",
-            "clear_cache" to "مسح الكاش المحلي واستعادة القنوات",
-            "logout_all" to "تسجيل الخروج وحذف الكل",
-            "search_group" to "ابحث عن مجموعة...",
-            "search_channel" to "ابحث عن قناة...",
-            "show_all" to "إظهار الكل",
-            "hide_all" to "إخفاء الكل",
-            "edit_name" to "تعديل الاسم"
-        ),
-        "en" to mapOf(
-            "app_name" to "Abdou TV",
-            "login_title" to "Activate Live Stream",
-            "server_url" to "Server URL (http://domain:port)",
-            "username" to "Username",
-            "password" to "Password",
-            "login_btn" to "Login & Watch",
-            "main_server" to "Main Server",
-            "groups" to "Groups",
-            "channels" to "Channels",
-            "favorites" to "❤️ Favorites",
-            "no_channels" to "No channels found",
-            "general" to "General",
-            "live_broadcast" to "Live Broadcast",
-            "settings_title" to "App Settings",
-            "sub_status_sec" to "Subscription & Current Server",
-            "checking" to "Checking...",
-            "unlimited" to "Unlimited",
-            "active" to "Active",
-            "unknown" to "Unknown",
-            "fetch_failed" to "Failed to fetch status",
-            "status" to "Status",
-            "expiry" to "Expires",
-            "connections" to "Connections",
-            "user_label" to "User",
-            "saved_servers_sec" to "Saved Servers & Switch",
-            "active_badge" to "Active",
-            "add_server" to "Add Second / New Server",
-            "edit_server" to "Edit Server",
-            "server_name_hint" to "Server Name",
-            "save_and_run" to "Save & Connect",
-            "cancel" to "Cancel",
-            "save" to "Save",
-            "delete" to "Delete",
-            "lang_sec" to "App Language",
-            "theme_sec" to "App Theme & Color",
-            "theme_dark" to "Classic Dark (Black & Red)",
-            "theme_blue" to "Royal Night (Deep Blue)",
-            "manage_sec" to "Channels & Groups Management",
-            "manage_tile" to "Reorder, hide, and rename channels & groups",
-            "format_sec" to "Default Stream Format",
-            "format_ts_sub" to "Highest quality & fastest zapping",
-            "format_hls_sub" to "Adaptive HLS stream",
-            "aspect_sec" to "Screen Aspect Ratio",
-            "aspect_fill" to "Fill Screen",
-            "aspect_fit" to "Original Fit",
-            "banner_sec" to "Info Banner Duration",
-            "sec_3" to "3 Seconds (Fast)",
-            "sec_5" to "5 Seconds (Medium)",
-            "sec_8" to "8 Seconds (Long)",
-            "ua_sec" to "Player User-Agent",
-            "sync_sec" to "Sync & Maintenance",
-            "clear_cache" to "Clear Local Cache & Restore Channels",
-            "logout_all" to "Logout & Clear All Data",
-            "search_group" to "Search group...",
-            "search_channel" to "Search channel...",
-            "show_all" to "Show All",
-            "hide_all" to "Hide All",
-            "edit_name" to "Rename"
-        ),
-        "fr" to mapOf(
-            "app_name" to "Abdou TV",
-            "login_title" to "Activer le Direct",
-            "server_url" to "URL du serveur (http://domain:port)",
-            "username" to "Nom d'utilisateur",
-            "password" to "Mot de passe",
-            "login_btn" to "Connexion et Regarder",
-            "main_server" to "Serveur Principal",
-            "groups" to "Groupes",
-            "channels" to "Chaînes",
-            "favorites" to "❤️ Favoris",
-            "no_channels" to "Aucune chaîne trouvée",
-            "general" to "Général",
-            "live_broadcast" to "Diffusion en Direct",
-            "settings_title" to "Paramètres",
-            "sub_status_sec" to "Abonnement et Serveur Actuel",
-            "checking" to "Vérification...",
-            "unlimited" to "Illimité",
-            "active" to "Actif (Active)",
-            "unknown" to "Inconnu",
-            "fetch_failed" to "Échec de vérification",
-            "status" to "Statut",
-            "expiry" to "Expiration",
-            "connections" to "Connexions",
-            "user_label" to "Utilisateur",
-            "saved_servers_sec" to "Serveurs Enregistrés",
-            "active_badge" to "Actif",
-            "add_server" to "Ajouter un Nouveau Serveur",
-            "edit_server" to "Modifier le Serveur",
-            "server_name_hint" to "Nom du serveur",
-            "save_and_run" to "Enregistrer et Lancer",
-            "cancel" to "Annuler",
-            "save" to "Enregistrer",
-            "delete" to "Supprimer",
-            "lang_sec" to "Langue de l'application",
-            "theme_sec" to "Thème et Couleur",
-            "theme_dark" to "Sombre Classique (Noir et Rouge)",
-            "theme_blue" to "Nuit Royale (Bleu Foncé)",
-            "manage_sec" to "Gestion des Chaînes et Groupes",
-            "manage_tile" to "Trier, masquer et renommer chaînes et groupes",
-            "format_sec" to "Format de Flux par Défaut",
-            "format_ts_sub" to "Meilleure qualité et zapping rapide",
-            "format_hls_sub" to "Flux HLS adaptatif",
-            "aspect_sec" to "Format d'Affichage",
-            "aspect_fill" to "Plein Écran (Fill Screen)",
-            "aspect_fit" to "Taille Originale (Original Fit)",
-            "banner_sec" to "Durée de la Bannière Info",
-            "sec_3" to "3 Secondes (Rapide)",
-            "sec_5" to "5 Secondes (Moyen)",
-            "sec_8" to "8 Secondes (Long)",
-            "ua_sec" to "User-Agent du Lecteur",
-            "sync_sec" to "Synchronisation et Maintenance",
-            "clear_cache" to "Vider le Cache et Restaurer",
-            "logout_all" to "Déconnexion et Tout Effacer",
-            "search_group" to "Rechercher un groupe...",
-            "search_channel" to "Rechercher une chaîne...",
-            "show_all" to "Tout Afficher",
-            "hide_all" to "Tout Masquer",
-            "edit_name" to "Renommer"
-        )
-    )
 }
