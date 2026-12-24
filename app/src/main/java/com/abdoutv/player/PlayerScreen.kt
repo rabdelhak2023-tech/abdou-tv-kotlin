@@ -173,8 +173,7 @@ fun PlayerScreen(
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
         val prefFmt = prefs.streamFormat
-        val learnedFmt = if (prefFmt == "auto") prefs.getLearnedFormat(ch.id) else null
-        val fmt = overrideFormat ?: learnedFmt ?: (if (prefFmt == "auto") "ts" else prefFmt)
+        val fmt = overrideFormat ?: (if (prefFmt == "auto") "ts" else prefFmt)
         if (overrideFormat == null) {
             retryAttempt = 0
             hasNoSignal = false
@@ -249,10 +248,6 @@ fun PlayerScreen(
                 if (state == Player.STATE_READY) {
                     retryAttempt = 0
                     hasNoSignal = false
-                    val chId = filteredChannels.getOrNull(currentIndex)?.id
-                    if (chId != null && prefs.streamFormat == "auto") {
-                        prefs.saveLearnedFormat(chId, activeFormat)
-                    }
                 } else if (state == Player.STATE_ENDED) {
                     isBuffering = false
                     hasNoSignal = true
