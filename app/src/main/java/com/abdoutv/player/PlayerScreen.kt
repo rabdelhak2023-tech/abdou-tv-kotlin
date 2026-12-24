@@ -73,7 +73,6 @@ private fun isInternetAvailable(context: Context): Boolean {
         return cm.activeNetworkInfo?.isConnected == true
     }
 }
-
 @Composable
 fun PlayerScreen(
     prefs: PrefsManager,
@@ -154,6 +153,7 @@ fun PlayerScreen(
     val vlcPlayer = remember {
         MediaPlayer(libVlc)
     }
+
     fun checkServerExpired(): Boolean {
         val exp = expiryMillis
         return exp > 0L && System.currentTimeMillis() > exp
@@ -227,24 +227,32 @@ fun PlayerScreen(
     LaunchedEffect(vlcPlayer, currentIndex) {
         while (true) {
             delay(1500L)
-            val vTrack = vlcPlayer.currentVideoTrack
-            if (vTrack != null) {
-                if (vTrack.height > 0) videoHeight = vTrack.height
-                if (vTrack.frameRateNum > 0 && vTrack.frameRateDen > 0) {
-                    val calc = (vTrack.frameRateNum.toFloat() / vTrack.frameRateDen.toFloat()).roundToInt()
-                    if (calc in 10..120) {
-                        videoFps = when {
-                            calc in 23..26 -> 25
-                            calc in 28..32 -> 30
-                            calc in 47..53 -> 50
-                            calc in 57..63 -> 60
-                            else -> calc
+            val m = vlcPlayer.media
+            if (m != null) {
+                val trackCount = m.trackCount
+                for (i in 0 until trackCount) {
+                    val track = m.getTrack(i)
+                    if (track is org.videolan.libvlc.interfaces.IMedia.VideoTrack) {
+                        if (track.height > 0) videoHeight = track.height
+                        if (track.frameRateNum > 0 && track.frameRateDen > 0) {
+                            val calc = (track.frameRateNum.toFloat() / track.frameRateDen.toFloat()).roundToInt()
+                            if (calc in 10..120) {
+                                videoFps = when {
+                                    calc in 23..26 -> 25
+                                    calc in 28..32 -> 30
+                                    calc in 47..53 -> 50
+                                    calc in 57..63 -> 60
+                                    else -> calc
+                                }
+                            }
                         }
                     }
                 }
+                m.release()
             }
         }
     }
+
     DisposableEffect(vlcPlayer) {
         val eventListener = MediaPlayer.EventListener { event ->
             when (event.type) {
@@ -305,7 +313,6 @@ fun PlayerScreen(
             libVlc.release()
         }
     }
-
     LaunchedEffect(bannerTick) {
         if (bannerTick > 0) {
             showBanner = true
@@ -357,6 +364,7 @@ fun PlayerScreen(
             }
         }
     }
+
     LaunchedEffect(Unit) {
         isOffline = !isInternetAvailable(context)
         isServerExpired = checkServerExpired()
@@ -476,6 +484,7 @@ fun PlayerScreen(
 
     val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
+
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -668,6 +677,7 @@ fun PlayerScreen(
                     isVisible = showBanner || showOverlay
                 )
             }
+
             if (showOverlay && !showSettings && !showManage) {
                 Row(
                     modifier = Modifier
@@ -876,24 +886,25 @@ fun PlayerScreen(
                                                     )
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                 }
-                                                Icon(
-                                                    if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                                    contentDescription = null,
-                                                    tint = if (isFav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.38f),
-                                                    modifier = Modifier
-                                                        .size(18.dp)
-                                                        .clickable {
-                                                            val updated = prefs.toggleGlobalFavorite(ch)
-                                                            globalFavorites = updated
-                                                            if (selectedCatId == "FAV") {
-                                                                movingFavIndex = -1
-                                                                filteredChannels = updated
-                                                                if (currentIndex >= updated.size) {
-                                                                    currentIndex = (updated.size - 1).coerceAtLeast(0)
-                                                                }
+                                                if (selectedCatId == "FAV") {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Star,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFFFFC107),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                        contentDescription = null,
+                                                        tint = if (isFav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.38f),
+                                                        modifier = Modifier
+                                                            .size(18.dp)
+                                                            .clickable {
+                                                                globalFavorites = prefs.toggleGlobalFavorite(ch)
                                                             }
-                                                        }
-                                                )
+                                                    )
+                                                }
                                             }
                                         },
                                         onLongClick = {
@@ -928,6 +939,13 @@ fun PlayerScreen(
                         expiryInfo = prefs.cachedExpiry
                         expiryMillis = prefs.cachedExpiryMillis
                         isServerExpired = checkServerExpired()
+                        globalFavorites = prefs.getGlobalFavorites().toList()
+                        if (selectedCatId == "FAV") {
+                            filteredChannels = globalFavorites
+                            if (currentIndex >= globalFavorites.size) {
+                                currentIndex = (globalFavorites.size - 1).coerceAtLeast(0)
+                            }
+                        }
                     },
                     onSwitchServer = {
                         showSettings = false
