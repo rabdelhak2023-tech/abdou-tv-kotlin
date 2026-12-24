@@ -117,7 +117,6 @@ class PrefsManager(context: Context) {
         prefs.edit().putString("saved_servers", arr.toString()).apply()
     }
 
-    // المفضلة الموحدة عبر كل السيرفرات
     fun getGlobalFavorites(): MutableList<ChannelItem> {
         val raw = prefs.getString("global_favorites_json", "[]") ?: "[]"
         val arr = JSONArray(raw)
@@ -156,12 +155,14 @@ class PrefsManager(context: Context) {
         prefs.edit().putString("global_favorites_json", arr.toString()).apply()
     }
 
-    fun isChannelFavorite(ch: ChannelItem): Boolean {
-        val sUrl = ch.serverUrl.ifEmpty { serverUrl }
-        val sUser = ch.username.ifEmpty { username }
-        return getGlobalFavorites().any {
-            it.id == ch.id && it.serverUrl == sUrl && it.username == sUser
+    fun moveGlobalFavorite(fromIndex: Int, toIndex: Int): List<ChannelItem> {
+        val list = getGlobalFavorites()
+        if (fromIndex in list.indices && toIndex in list.indices && fromIndex != toIndex) {
+            val item = list.removeAt(fromIndex)
+            list.add(toIndex, item)
+            saveGlobalFavorites(list)
         }
+        return list
     }
 
     fun toggleGlobalFavorite(ch: ChannelItem): List<ChannelItem> {
