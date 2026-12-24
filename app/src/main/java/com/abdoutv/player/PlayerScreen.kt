@@ -29,12 +29,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +61,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import kotlin.math.roundToInt
 
 @OptIn(UnstableApi::class)
@@ -70,7 +74,6 @@ fun PlayerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // تثبيت أعلى معدل تحديث متاح لشاشة التلفاز (60Hz+) لأقصى سلاسة ممكنة
     LaunchedEffect(Unit) {
         val activity = context as? Activity ?: return@LaunchedEffect
         val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -503,6 +506,53 @@ fun PlayerScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+
+            // الساعة الرقمية الصافية بدون إطار بالشفافية والموقع المختار
+            val clockPos = remember(settingsTick) { prefs.clockPosition }
+            val clockOp = remember(settingsTick) { prefs.clockAlpha }
+            if (clockPos != "off" && !showManage) {
+                var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        delay(1000L)
+                        clockMillis = System.currentTimeMillis()
+                    }
+                }
+                val cal = remember(clockMillis) { Calendar.getInstance().apply { timeInMillis = clockMillis } }
+                val h24 = cal.get(Calendar.HOUR_OF_DAY)
+                val h12 = if (h24 % 12 == 0) 12 else h24 % 12
+                val clockStr = String.format("%02d:%02d", h12, cal.get(Calendar.MINUTE))
+
+                val clockAlign = when (clockPos) {
+                    "top_left" -> Alignment.TopLeft
+                    "bottom_right" -> Alignment.BottomRight
+                    "bottom_left" -> Alignment.BottomLeft
+                    else -> Alignment.TopRight
+                }
+                val bottomPad = if ((clockPos == "bottom_left" || clockPos == "bottom_right") && (showBanner || showOverlay)) 96.dp else 16.dp
+
+                Text(
+                    text = clockStr,
+                    color = Color.White.copy(alpha = clockOp),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = (clockOp * 0.85f).coerceIn(0f, 1f)),
+                            offset = Offset(2f, 2f),
+                            blurRadius = 6f
+                        )
+                    ),
+                    modifier = Modifier
+                        .align(clockAlign)
+                        .padding(
+                            top = 16.dp,
+                            bottom = bottomPad,
+                            start = 22.dp,
+                            end = 22.dp
+                        )
+                )
+            }
 
             if (!showOverlay && !showSettings && !showManage) {
                 Box(
