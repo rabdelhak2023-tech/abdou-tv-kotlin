@@ -44,7 +44,9 @@ fun SideSettingsOverlay(
 
     var appLang by remember { mutableStateOf(prefs.appLang) }
     var appTheme by remember { mutableStateOf(prefs.appTheme) }
-    var cornerStyle by remember { mutableStateOf(prefs.cornerStyle) }
+    var cornerStyle by remember {
+        mutableStateOf(if (prefs.cornerStyle == "meander") "rounded" else prefs.cornerStyle)
+    }
     var streamFormat by remember { mutableStateOf(prefs.streamFormat) }
     var aspectMode by remember { mutableStateOf(prefs.aspectMode) }
     var bannerDuration by remember { mutableIntStateOf(prefs.bannerDuration) }
@@ -399,11 +401,6 @@ fun SideSettingsOverlay(
                             item {
                                 SubOptionTile("هندسي مشطوف (Cut Corner)", null, cornerStyle == "cut", colors) {
                                     cornerStyle = "cut"; prefs.cornerStyle = "cut"; onPrefsChanged()
-                                }
-                            }
-                            item {
-                                SubOptionTile("زوايا متاهة فنية (Meander)", null, cornerStyle == "meander", colors) {
-                                    cornerStyle = "meander"; prefs.cornerStyle = "meander"; onPrefsChanged()
                                 }
                             }
                             item {
