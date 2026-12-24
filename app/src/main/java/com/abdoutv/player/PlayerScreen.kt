@@ -10,9 +10,11 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -112,6 +114,7 @@ fun PlayerScreen(
     var allChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var filteredChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var globalFavorites by remember { mutableStateOf(prefs.getGlobalFavorites().toList()) }
+    var movingFavIndex by remember { mutableIntStateOf(-1) }
 
     var selectedCatId by remember { mutableStateOf("") }
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -422,6 +425,7 @@ fun PlayerScreen(
     }
 
     fun selectCategory(catId: String) {
+        movingFavIndex = -1
         selectedCatId = catId
         filteredChannels = if (catId == "FAV") {
             globalFavorites
@@ -452,6 +456,7 @@ fun PlayerScreen(
     }
 
     fun openMenu(withCats: Boolean) {
+        movingFavIndex = -1
         showSettings = false
         showOverlay = true
         showCategories = withCats
@@ -459,6 +464,7 @@ fun PlayerScreen(
     }
 
     fun closeMenu() {
+        movingFavIndex = -1
         showOverlay = false
         showCategories = false
         bannerTick++
@@ -469,6 +475,7 @@ fun PlayerScreen(
     }
 
     fun openSideSettings() {
+        movingFavIndex = -1
         showOverlay = false
         showCategories = false
         showSettings = true
@@ -487,7 +494,9 @@ fun PlayerScreen(
     }
 
     BackHandler(enabled = showOverlay) {
-        if (showCategories) {
+        if (movingFavIndex != -1) {
+            movingFavIndex = -1
+        } else if (showCategories) {
             showCategories = false
             focusChannelsNow()
         } else {
@@ -577,6 +586,7 @@ fun PlayerScreen(
 
             val clockPos = remember(settingsTick) { prefs.clockPosition }
             val clockOp = remember(settingsTick) { prefs.clockAlpha }
+            val clockFontSp = remember(settingsTick) { prefs.clockSize }
             if (clockPos != "off" && !showManage) {
                 var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
                 LaunchedEffect(Unit) {
@@ -601,7 +611,7 @@ fun PlayerScreen(
                 Text(
                     text = clockStr,
                     color = Color.White.copy(alpha = clockOp),
-                    fontSize = 24.sp,
+                    fontSize = clockFontSp.sp,
                     fontWeight = FontWeight.Bold,
                     style = TextStyle(
                         shadow = Shadow(
@@ -849,57 +859,71 @@ fun PlayerScreen(
                                 itemsIndexed(filteredChannels, key = { idx, ch -> "${ch.id}_${ch.serverUrl}_$idx" }) { idx, ch ->
                                     val isPlay = idx == currentIndex
                                     val isFav = isFavChannel(ch)
+                                    val isMoving = (selectedCatId == "FAV" && movingFavIndex == idx)
+
                                     TvListItem(
                                         title = "${idx + 1}. ${ch.name}",
                                         selected = isPlay,
+                                        isMoving = isMoving,
                                         colors = colors,
-                                        modifier = (if (isPlay) Modifier.focusRequester(activeChanFocus) else Modifier)
-                                            .then(
-                                                if (idx == 0) {
-                                                    Modifier.onPreviewKeyEvent { event ->
-                                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                                                            runCatching { settingsBtnFocus.requestFocus() }
+                                        modifier = (if (isPlay || isMoving) Modifier.focusRequester(activeChanFocus) else Modifier)
+                                            .onPreviewKeyEvent { event ->
+                                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                                if (isMoving) {
+                                                    when (event.key) {
+                                                        Key.DirectionUp -> {
+                                                            if (idx > 0) {
+                                                                val updated = prefs.moveGlobalFavorite(idx, idx - 1)
+                                                                globalFavorites = updated
+                                                                filteredChannels = updated
+                                                                movingFavIndex = idx - 1
+                                                                if (currentIndex == idx) currentIndex = idx - 1
+                                                                else if (currentIndex == idx - 1) currentIndex = idx
+                                                                scope.launch {
+                                                                    chanListState.scrollToItem((idx - 1).coerceAtLeast(0))
+                                                                    delay(50L)
+                                                                    runCatching { activeChanFocus.requestFocus() }
+                                                                }
+                                                            }
                                                             true
-                                                        } else false
+                                                        }
+                                                        Key.DirectionDown -> {
+                                                            if (idx < filteredChannels.lastIndex) {
+                                                                val updated = prefs.moveGlobalFavorite(idx, idx + 1)
+                                                                globalFavorites = updated
+                                                                filteredChannels = updated
+                                                                movingFavIndex = idx + 1
+                                                                if (currentIndex == idx) currentIndex = idx + 1
+                                                                else if (currentIndex == idx + 1) currentIndex = idx
+                                                                scope.launch {
+                                                                    chanListState.scrollToItem(idx + 1)
+                                                                    delay(50L)
+                                                                    runCatching { activeChanFocus.requestFocus() }
+                                                                }
+                                                            }
+                                                            true
+                                                        }
+                                                        Key.DirectionCenter, Key.Enter, Key.Back -> {
+                                                            movingFavIndex = -1
+                                                            true
+                                                        }
+                                                        else -> true
                                                     }
-                                                } else Modifier
-                                            ),
+                                                } else if (idx == 0 && event.key == Key.DirectionUp) {
+                                                    runCatching { settingsBtnFocus.requestFocus() }
+                                                    true
+                                                } else false
+                                            },
                                         trailing = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                if (selectedCatId == "FAV") {
-                                                    if (idx > 0) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.KeyboardArrowUp,
-                                                            contentDescription = null,
-                                                            tint = Color.White.copy(alpha = 0.75f),
-                                                            modifier = Modifier
-                                                                .size(20.dp)
-                                                                .clickable {
-                                                                    val updated = prefs.moveGlobalFavorite(idx, idx - 1)
-                                                                    globalFavorites = updated
-                                                                    filteredChannels = updated
-                                                                    if (currentIndex == idx) currentIndex = idx - 1
-                                                                    else if (currentIndex == idx - 1) currentIndex = idx
-                                                                }
-                                                        )
-                                                    }
-                                                    if (idx < filteredChannels.lastIndex) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                                                            contentDescription = null,
-                                                            tint = Color.White.copy(alpha = 0.75f),
-                                                            modifier = Modifier
-                                                                .size(20.dp)
-                                                                .clickable {
-                                                                    val updated = prefs.moveGlobalFavorite(idx, idx + 1)
-                                                                    globalFavorites = updated
-                                                                    filteredChannels = updated
-                                                                    if (currentIndex == idx) currentIndex = idx + 1
-                                                                    else if (currentIndex == idx + 1) currentIndex = idx
-                                                                }
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                if (isMoving) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.SwapVert,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFFFFD600),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
                                                 }
                                                 Icon(
                                                     if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
@@ -911,6 +935,7 @@ fun PlayerScreen(
                                                             val updated = prefs.toggleGlobalFavorite(ch)
                                                             globalFavorites = updated
                                                             if (selectedCatId == "FAV") {
+                                                                movingFavIndex = -1
                                                                 filteredChannels = updated
                                                                 if (currentIndex >= updated.size) {
                                                                     currentIndex = (updated.size - 1).coerceAtLeast(0)
@@ -920,8 +945,15 @@ fun PlayerScreen(
                                                 )
                                             }
                                         },
+                                        onLongClick = {
+                                            if (selectedCatId == "FAV") {
+                                                movingFavIndex = if (movingFavIndex == idx) -1 else idx
+                                            }
+                                        },
                                         onClick = {
-                                            if (isPlay) {
+                                            if (movingFavIndex != -1) {
+                                                movingFavIndex = -1
+                                            } else if (isPlay) {
                                                 closeMenu()
                                             } else {
                                                 playChannelAt(idx)
@@ -1002,21 +1034,27 @@ private fun TopHeaderIconBtn(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TvListItem(
     title: String,
     selected: Boolean,
     colors: AppColors,
     modifier: Modifier = Modifier,
+    isMoving: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val bgColor = when {
+        isMoving -> Color(0xFFFFD600).copy(alpha = 0.28f)
         isFocused -> colors.accent
         selected -> colors.accent.copy(alpha = 0.3f)
         else -> Color.Transparent
     }
+    val borderColor = if (isMoving) Color(0xFFFFD600) else Color.White
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1024,17 +1062,20 @@ private fun TvListItem(
             .padding(horizontal = 6.dp, vertical = 1.5.dp)
             .clip(colors.itemShape)
             .background(bgColor)
-            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, colors.itemShape) else Modifier)
+            .then(if (isFocused || isMoving) Modifier.border(1.5.dp, borderColor, colors.itemShape) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
-            color = if (isFocused) colors.onAccent else Color.White,
-            fontWeight = if (isFocused || selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (isFocused && !isMoving) colors.onAccent else Color.White,
+            fontWeight = if (isFocused || selected || isMoving) FontWeight.Bold else FontWeight.Normal,
             fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
