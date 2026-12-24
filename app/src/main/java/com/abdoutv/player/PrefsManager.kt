@@ -20,7 +20,11 @@ data class ChannelItem(
     val id: String,
     val name: String,
     val categoryId: String,
-    val logo: String
+    val logo: String,
+    val serverUrl: String = "",
+    val username: String = "",
+    val password: String = "",
+    val serverName: String = ""
 )
 
 class PrefsManager(context: Context) {
@@ -53,12 +57,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("corner_style", "rounded") ?: "rounded"
         set(v) = prefs.edit().putString("corner_style", v).apply()
 
-    // "off", "top_right", "top_left", "bottom_right", "bottom_left"
     var clockPosition: String
         get() = prefs.getString("clock_position", "off") ?: "off"
         set(v) = prefs.edit().putString("clock_position", v).apply()
 
-    // درجة وضوح الساعة: 1.0f, 0.7f, 0.45f, 0.25f
     var clockAlpha: Float
         get() = prefs.getFloat("clock_alpha", 0.85f)
         set(v) = prefs.edit().putFloat("clock_alpha", v).apply()
@@ -115,14 +117,83 @@ class PrefsManager(context: Context) {
         prefs.edit().putString("saved_servers", arr.toString()).apply()
     }
 
-    fun getFavorites(): MutableSet<String> =
-        (prefs.getStringSet("favorite_ids", emptySet()) ?: emptySet()).toMutableSet()
+    // المفضلة الموحدة عبر كل السيرفرات
+    fun getGlobalFavorites(): MutableList<ChannelItem> {
+        val raw = prefs.getString("global_favorites_json", "[]") ?: "[]"
+        val arr = JSONArray(raw)
+        val list = mutableListOf<ChannelItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            list.add(
+                ChannelItem(
+                    id = o.optString("id"),
+                    name = o.optString("name"),
+                    categoryId = "FAV",
+                    logo = o.optString("logo"),
+                    serverUrl = o.optString("serverUrl"),
+                    username = o.optString("username"),
+                    password = o.optString("password"),
+                    serverName = o.optString("serverName")
+                )
+            )
+        }
+        return list
+    }
 
-    fun toggleFavorite(id: String): Set<String> {
-        val set = getFavorites()
-        if (!set.add(id)) set.remove(id)
-        prefs.edit().putStringSet("favorite_ids", set).apply()
-        return set
+    private fun saveGlobalFavorites(list: List<ChannelItem>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().apply {
+                put("id", it.id)
+                put("name", it.name)
+                put("logo", it.logo)
+                put("serverUrl", it.serverUrl)
+                put("username", it.username)
+                put("password", it.password)
+                put("serverName", it.serverName)
+            })
+        }
+        prefs.edit().putString("global_favorites_json", arr.toString()).apply()
+    }
+
+    fun isChannelFavorite(ch: ChannelItem): Boolean {
+        val sUrl = ch.serverUrl.ifEmpty { serverUrl }
+        val sUser = ch.username.ifEmpty { username }
+        return getGlobalFavorites().any {
+            it.id == ch.id && it.serverUrl == sUrl && it.username == sUser
+        }
+    }
+
+    fun toggleGlobalFavorite(ch: ChannelItem): List<ChannelItem> {
+        val list = getGlobalFavorites()
+        val sUrl = ch.serverUrl.ifEmpty { serverUrl }
+        val sUser = ch.username.ifEmpty { username }
+        val sPass = ch.password.ifEmpty { password }
+        val sName = ch.serverName.ifEmpty {
+            getServers().find { it.url == sUrl && it.user == sUser }?.name ?: sUser
+        }
+
+        val existingIdx = list.indexOfFirst {
+            it.id == ch.id && it.serverUrl == sUrl && it.username == sUser
+        }
+        if (existingIdx != -1) {
+            list.removeAt(existingIdx)
+        } else {
+            list.add(
+                ChannelItem(
+                    id = ch.id,
+                    name = ch.name,
+                    categoryId = "FAV",
+                    logo = ch.logo,
+                    serverUrl = sUrl,
+                    username = sUser,
+                    password = sPass,
+                    serverName = sName
+                )
+            )
+        }
+        saveGlobalFavorites(list)
+        return list
     }
 
     fun getHiddenCategories(): MutableSet<String> =
