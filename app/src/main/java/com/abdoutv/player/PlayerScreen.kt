@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.*
@@ -99,9 +98,9 @@ fun PlayerScreen(
     val chanListState = rememberLazyListState()
     val catListState = rememberLazyListState()
 
-    val isBlue = remember(settingsTick) { prefs.appTheme == "blue" }
-    val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
-    val panelBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
+    val colors = remember(settingsTick) {
+        ThemeHelper.getColors(prefs.appTheme, prefs.cornerStyle)
+    }
 
     val exoPlayer = remember {
         val renderersFactory = DefaultRenderersFactory(context).apply {
@@ -476,7 +475,7 @@ fun PlayerScreen(
             }
 
             if (isLoading || isBuffering) {
-                CircularProgressIndicator(color = accentColor, modifier = Modifier.align(Alignment.Center))
+                CircularProgressIndicator(color = colors.accent, modifier = Modifier.align(Alignment.Center))
             }
 
             if (!showSettings && !showManage) {
@@ -490,6 +489,7 @@ fun PlayerScreen(
                     channelLogo = currentCh?.logo ?: "",
                     aspectMode = prefs.aspectMode,
                     appTheme = prefs.appTheme,
+                    cornerStyle = prefs.cornerStyle,
                     expiryInfo = expiryInfo,
                     expiryMillis = expiryMillis,
                     startMargin = bannerStartMargin,
@@ -516,9 +516,9 @@ fun PlayerScreen(
                                         true
                                     } else false
                                 },
-                            shape = RoundedCornerShape(14.dp),
-                            color = panelBg,
-                            border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f))
+                            shape = colors.panelShape,
+                            color = colors.panelBg,
+                            border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.85f))
                         ) {
                             Column {
                                 Row(
@@ -528,7 +528,7 @@ fun PlayerScreen(
                                         .padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = accentColor, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = colors.accent, modifier = Modifier.size(17.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(AppLang.t("groups"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                                 }
@@ -539,8 +539,7 @@ fun PlayerScreen(
                                         TvListItem(
                                             title = AppLang.t("favorites"),
                                             selected = isSel,
-                                            accent = accentColor,
-                                            isBlue = isBlue,
+                                            colors = colors,
                                             modifier = if (isSel) Modifier.focusRequester(activeCatFocus) else Modifier,
                                             onClick = {
                                                 selectCategory("FAV")
@@ -553,8 +552,7 @@ fun PlayerScreen(
                                         TvListItem(
                                             title = cat.name,
                                             selected = isSel,
-                                            accent = accentColor,
-                                            isBlue = isBlue,
+                                            colors = colors,
                                             modifier = if (isSel) Modifier.focusRequester(activeCatFocus) else Modifier,
                                             onClick = {
                                                 selectCategory(cat.id)
@@ -579,9 +577,9 @@ fun PlayerScreen(
                                     true
                                 } else false
                             },
-                        shape = RoundedCornerShape(14.dp),
-                        color = panelBg,
-                        border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f))
+                        shape = colors.panelShape,
+                        color = colors.panelBg,
+                        border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.85f))
                     ) {
                         Column {
                             Row(
@@ -599,9 +597,8 @@ fun PlayerScreen(
                             ) {
                                 TopHeaderIconBtn(
                                     icon = if (showCategories) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else Icons.Rounded.FolderOpen,
-                                    tint = accentColor,
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    tint = colors.accent,
+                                    colors = colors,
                                     onClick = {
                                         if (showCategories) {
                                             showCategories = false
@@ -623,17 +620,15 @@ fun PlayerScreen(
                                 )
                                 TopHeaderIconBtn(
                                     icon = Icons.Rounded.Refresh,
-                                    tint = accentColor,
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    tint = colors.accent,
+                                    colors = colors,
                                     onClick = { scope.launch { loadAll(true) } }
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 TopHeaderIconBtn(
                                     icon = Icons.Rounded.Settings,
                                     tint = Color.White,
-                                    accent = accentColor,
-                                    isBlue = isBlue,
+                                    colors = colors,
                                     modifier = Modifier.focusRequester(settingsBtnFocus),
                                     onClick = { openSideSettings() }
                                 )
@@ -646,8 +641,7 @@ fun PlayerScreen(
                                     TvListItem(
                                         title = "${idx + 1}. ${ch.name}",
                                         selected = isPlay,
-                                        accent = accentColor,
-                                        isBlue = isBlue,
+                                        colors = colors,
                                         modifier = (if (isPlay) Modifier.focusRequester(activeChanFocus) else Modifier)
                                             .then(
                                                 if (idx == 0) {
@@ -725,8 +719,7 @@ fun PlayerScreen(
 private fun TopHeaderIconBtn(
     icon: ImageVector,
     tint: Color,
-    accent: Color,
-    isBlue: Boolean,
+    colors: AppColors,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -735,7 +728,7 @@ private fun TopHeaderIconBtn(
         modifier = modifier
             .size(32.dp)
             .clip(CircleShape)
-            .background(if (isFocused) accent else Color.Transparent)
+            .background(if (isFocused) colors.accent else Color.Transparent)
             .then(if (isFocused) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
@@ -745,7 +738,7 @@ private fun TopHeaderIconBtn(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isFocused && isBlue) Color.Black else (if (isFocused) Color.White else tint),
+            tint = if (isFocused) colors.onAccent else tint,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -755,16 +748,15 @@ private fun TopHeaderIconBtn(
 private fun TvListItem(
     title: String,
     selected: Boolean,
-    accent: Color,
-    isBlue: Boolean,
+    colors: AppColors,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val bgColor = when {
-        isFocused -> accent
-        selected -> accent.copy(alpha = 0.3f)
+        isFocused -> colors.accent
+        selected -> colors.accent.copy(alpha = 0.3f)
         else -> Color.Transparent
     }
     Row(
@@ -772,9 +764,9 @@ private fun TvListItem(
             .fillMaxWidth()
             .height(42.dp)
             .padding(horizontal = 6.dp, vertical = 1.5.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(colors.itemShape)
             .background(bgColor)
-            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
+            .then(if (isFocused) Modifier.border(1.5.dp, Color.White, colors.itemShape) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
@@ -783,7 +775,7 @@ private fun TvListItem(
     ) {
         Text(
             text = title,
-            color = if (isFocused && isBlue) Color.Black else Color.White,
+            color = if (isFocused) colors.onAccent else Color.White,
             fontWeight = if (isFocused || selected) FontWeight.Bold else FontWeight.Normal,
             fontSize = 13.sp,
             maxLines = 1,
