@@ -203,7 +203,6 @@ fun PlayerScreen(
             addOption(":http-reconnect")
         }
         vlcPlayer.media = media
-        media.release()
         vlcPlayer.play()
     }
 
@@ -223,14 +222,12 @@ fun PlayerScreen(
             }
         }
     }
-
     LaunchedEffect(vlcPlayer, currentIndex) {
         while (true) {
             delay(1500L)
             val m = vlcPlayer.media
             if (m != null) {
-                val trackCount = m.trackCount
-                for (i in 0 until trackCount) {
+                for (i in 0 until m.trackCount) {
                     val track = m.getTrack(i)
                     if (track is org.videolan.libvlc.interfaces.IMedia.VideoTrack) {
                         if (track.height > 0) videoHeight = track.height
@@ -248,69 +245,7 @@ fun PlayerScreen(
                         }
                     }
                 }
-                m.release()
             }
-        }
-    }
-
-    DisposableEffect(vlcPlayer) {
-        val eventListener = MediaPlayer.EventListener { event ->
-            when (event.type) {
-                MediaPlayer.Event.Opening -> {
-                    isBuffering = true
-                    hasNoSignal = false
-                }
-                MediaPlayer.Event.Buffering -> {
-                    isBuffering = (event.buffering < 100f)
-                }
-                MediaPlayer.Event.Playing -> {
-                    isBuffering = false
-                    retryAttempt = 0
-                    hasNoSignal = false
-                    isOffline = false
-                }
-                MediaPlayer.Event.EndReached, MediaPlayer.Event.EncounteredError -> {
-                    scope.launch {
-                        if (!isInternetAvailable(context)) {
-                            isOffline = true
-                            isBuffering = false
-                            return@launch
-                        }
-                        val playingCh = filteredChannels.getOrNull(currentIndex)
-                        val isExternalServer = playingCh != null && playingCh.serverUrl.isNotEmpty() &&
-                            (playingCh.serverUrl != prefs.serverUrl || playingCh.username != prefs.username)
-
-                        if (!isExternalServer && checkServerExpired()) {
-                            isServerExpired = true
-                            isBuffering = false
-                            hasNoSignal = true
-                            return@launch
-                        }
-                        if (filteredChannels.isNotEmpty() && retryAttempt < 2) {
-                            retryAttempt++
-                            delay(800L)
-                            val prefFmt = prefs.streamFormat
-                            val nextFmt = if (prefFmt == "auto") {
-                                if (activeFormat == "ts") "m3u8" else "ts"
-                            } else {
-                                prefFmt
-                            }
-                            playChannelAt(currentIndex, overrideFormat = nextFmt)
-                        } else {
-                            isBuffering = false
-                            hasNoSignal = true
-                        }
-                    }
-                }
-            }
-        }
-        vlcPlayer.setEventListener(eventListener)
-        onDispose {
-            vlcPlayer.setEventListener(null)
-            vlcPlayer.stop()
-            vlcPlayer.detachViews()
-            vlcPlayer.release()
-            libVlc.release()
         }
     }
     LaunchedEffect(bannerTick) {
