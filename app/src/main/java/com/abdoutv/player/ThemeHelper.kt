@@ -2,63 +2,9 @@ package com.abdoutv.player
 
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-
-// شكل الزاوية الهندسية المتداخلة المطابق لرسمتك
-class MeanderCornerShape(private val stepDp: Dp = 10.dp) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val s = with(density) { stepDp.toPx() }
-            .coerceAtMost(size.width / 5f)
-            .coerceAtMost(size.height / 5f)
-        val w = size.width
-        val h = size.height
-
-        val path = Path().apply {
-            moveTo(s * 2f, 0f)
-            lineTo(w - s * 2f, 0f)
-            lineTo(w - s * 2f, s)
-            lineTo(w - s, s)
-            lineTo(w - s, 0f)
-            lineTo(w, 0f)
-            lineTo(w, s * 2f)
-            lineTo(w - s, s * 2f)
-            lineTo(w - s, h - s * 2f)
-            lineTo(w, h - s * 2f)
-            lineTo(w, h)
-            lineTo(w - s, h)
-            lineTo(w - s, h - s)
-            lineTo(w - s * 2f, h - s)
-            lineTo(w - s * 2f, h)
-            lineTo(s * 2f, h)
-            lineTo(s * 2f, h - s)
-            lineTo(s, h - s)
-            lineTo(s, h)
-            lineTo(0f, h)
-            lineTo(0f, h - s * 2f)
-            lineTo(s, h - s * 2f)
-            lineTo(s, s * 2f)
-            lineTo(0f, s * 2f)
-            lineTo(0f, 0f)
-            lineTo(s, 0f)
-            lineTo(s, s)
-            lineTo(s * 2f, s)
-            close()
-        }
-        return Outline.Generic(path)
-    }
-}
 
 data class AppColors(
     val bg: Color,
@@ -75,7 +21,6 @@ object ThemeHelper {
         return when (cornerStyle) {
             "sharp" -> RoundedCornerShape(0.dp)
             "cut" -> CutCornerShape(16.dp)
-            "meander" -> MeanderCornerShape(11.dp)
             else -> RoundedCornerShape(14.dp)
         }
     }
@@ -84,7 +29,6 @@ object ThemeHelper {
         return when (cornerStyle) {
             "sharp" -> RoundedCornerShape(0.dp)
             "cut" -> CutCornerShape(8.dp)
-            "meander" -> MeanderCornerShape(6.dp)
             else -> RoundedCornerShape(8.dp)
         }
     }
