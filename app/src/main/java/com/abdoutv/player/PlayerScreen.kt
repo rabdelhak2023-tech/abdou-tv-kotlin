@@ -1,5 +1,7 @@
 package com.abdoutv.player
 
+import android.app.Activity
+import android.os.Build
 import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -68,6 +70,21 @@ fun PlayerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // تثبيت أعلى معدل تحديث متاح لشاشة التلفاز (60Hz+) لأقصى سلاسة ممكنة
+    LaunchedEffect(Unit) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            @Suppress("DEPRECATION")
+            activity.windowManager.defaultDisplay
+        }
+        val maxRefresh = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
+        activity.window.attributes = activity.window.attributes.apply {
+            preferredRefreshRate = maxRefresh
+        }
+    }
+
     var categories by remember { mutableStateOf<List<CategoryItem>>(emptyList()) }
     var allChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var filteredChannels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
@@ -112,6 +129,7 @@ fun PlayerScreen(
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
+                    .setTunnelingEnabled(true)
                     .setForceHighestSupportedBitrate(true)
                     .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
                     .setExceedVideoConstraintsIfNecessary(true)
@@ -137,11 +155,12 @@ fun PlayerScreen(
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
-            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
             .build().apply {
                 playWhenReady = true
             }
     }
+
     fun checkServerExpired(): Boolean {
         val exp = expiryMillis
         return exp > 0L && System.currentTimeMillis() > exp
@@ -181,14 +200,13 @@ fun PlayerScreen(
         var lastTime = 0L
         var frozenSeconds = 0
         while (true) {
-            delay(1000L)
+            delay(1500L)
             val headerFps = exoPlayer.videoFormat?.frameRate ?: -1f
             if (headerFps > 0f) {
                 videoFps = headerFps.roundToInt()
             }
             val counters = exoPlayer.videoDecoderCounters
             if (counters != null) {
-                counters.ensureUpdated()
                 val nowFrames = counters.renderedOutputBufferCount
                 val nowTime = SystemClock.elapsedRealtime()
                 if (lastFrames >= 0 && nowTime > lastTime) {
@@ -208,7 +226,7 @@ fun PlayerScreen(
                         }
                     } else if (exoPlayer.playbackState == Player.STATE_READY && exoPlayer.isPlaying && nowFrames > 0) {
                         frozenSeconds++
-                        if (frozenSeconds >= 4) {
+                        if (frozenSeconds >= 3) {
                             frozenSeconds = 0
                             exoPlayer.prepare()
                             exoPlayer.playWhenReady = true
@@ -220,6 +238,7 @@ fun PlayerScreen(
             }
         }
     }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -315,6 +334,7 @@ fun PlayerScreen(
             hasNoSignal = true
         }
     }
+
     LaunchedEffect(Unit) {
         isServerExpired = checkServerExpired()
         loadAll(false)
@@ -424,6 +444,7 @@ fun PlayerScreen(
 
     val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
+
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -559,6 +580,7 @@ fun PlayerScreen(
                     isVisible = showBanner || showOverlay
                 )
             }
+
             if (showOverlay && !showSettings && !showManage) {
                 Row(
                     modifier = Modifier
@@ -696,6 +718,7 @@ fun PlayerScreen(
                                     onClick = { openSideSettings() }
                                 )
                             }
+
                             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                             LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
                                 itemsIndexed(filteredChannels, key = { _, ch -> ch.id }) { idx, ch ->
@@ -779,6 +802,7 @@ fun PlayerScreen(
         }
     }
 }
+
 @Composable
 private fun TopHeaderIconBtn(
     icon: ImageVector,
@@ -849,3 +873,4 @@ private fun TvListItem(
         if (trailing != null) trailing()
     }
 }
+
