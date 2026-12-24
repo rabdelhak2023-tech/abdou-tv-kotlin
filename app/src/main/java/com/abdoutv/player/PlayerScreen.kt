@@ -4,11 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
-import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
-import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -50,24 +49,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import androidx.media3.exoplayer.upstream.DefaultAllocator
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.interfaces.IVLCVout
+import org.videolan.libvlc.util.VLCVideoLayout
 import java.util.Calendar
 import kotlin.math.roundToInt
 
@@ -86,7 +74,6 @@ private fun isInternetAvailable(context: Context): Boolean {
     }
 }
 
-@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     prefs: PrefsManager,
@@ -148,44 +135,24 @@ fun PlayerScreen(
         ThemeHelper.getColors(prefs.appTheme, prefs.cornerStyle)
     }
 
-    val exoPlayer = remember {
-        val renderersFactory = DefaultRenderersFactory(context).apply {
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            setEnableDecoderFallback(true)
-        }
-        val trackSelector = DefaultTrackSelector(context).apply {
-            setParameters(
-                buildUponParameters()
-                    .setTunnelingEnabled(true)
-                    .setForceHighestSupportedBitrate(true)
-                    .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
-                    .setExceedVideoConstraintsIfNecessary(true)
-                    .setExceedAudioConstraintsIfNecessary(true)
-                    .setExceedRendererCapabilitiesIfNecessary(true)
-            )
-        }
-        val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
-        val loadControl = DefaultLoadControl.Builder()
-            .setAllocator(allocator)
-            .setBufferDurationsMs(4000, 25000, 800, 1500)
-            .setTargetBufferBytes(24 * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
+    val libVlc = remember {
+        val options = arrayListOf(
+            "--network-caching=2000",
+            "--live-caching=2000",
+            "--clock-jitter=0",
+            "--clock-synchro=0",
+            "--avcodec-hw=any",
+            "--drop-late-frames",
+            "--skip-frames",
+            "--http-reconnect",
+            "--no-stats",
+            "--no-osd"
+        )
+        LibVLC(context, options)
+    }
 
-        val audioAttrs = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
-
-        ExoPlayer.Builder(context, renderersFactory)
-            .setTrackSelector(trackSelector)
-            .setLoadControl(loadControl)
-            .setAudioAttributes(audioAttrs, true)
-            .setHandleAudioBecomingNoisy(true)
-            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
-            .build().apply {
-                playWhenReady = true
-            }
+    val vlcPlayer = remember {
+        MediaPlayer(libVlc)
     }
     fun checkServerExpired(): Boolean {
         val exp = expiryMillis
@@ -210,6 +177,7 @@ fun PlayerScreen(
         activeFormat = fmt
         currentIndex = index
         isBuffering = true
+        videoHeight = 0
         videoFps = 0
         bannerTick++
         prefs.lastStreamId = ch.id
@@ -217,6 +185,7 @@ fun PlayerScreen(
         if (!isInternetAvailable(context)) {
             isOffline = true
             isBuffering = false
+            vlcPlayer.stop()
             return
         }
         isOffline = false
@@ -224,18 +193,18 @@ fun PlayerScreen(
         val targetUrl = ch.serverUrl.ifEmpty { prefs.serverUrl }
         val targetUser = ch.username.ifEmpty { prefs.username }
         val targetPass = ch.password.ifEmpty { prefs.password }
-
         val url = XtreamApi.buildStreamUrl(targetUrl, targetUser, targetPass, ch.id, fmt)
-        val dsFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(prefs.userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(8000)
-            .setReadTimeoutMs(15000)
 
-        val mediaSource = DefaultMediaSourceFactory(dsFactory).createMediaSource(MediaItem.fromUri(url))
-        exoPlayer.setMediaSource(mediaSource)
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
+        val media = Media(libVlc, Uri.parse(url)).apply {
+            setHWDecoderEnabled(true, false)
+            addOption(":network-caching=2000")
+            addOption(":live-caching=2000")
+            addOption(":http-user-agent=${prefs.userAgent}")
+            addOption(":http-reconnect")
+        }
+        vlcPlayer.media = media
+        media.release()
+        vlcPlayer.play()
     }
 
     LaunchedEffect(Unit) {
@@ -250,108 +219,90 @@ fun PlayerScreen(
             } else if (!online) {
                 isOffline = true
                 isBuffering = false
+                if (vlcPlayer.isPlaying) vlcPlayer.stop()
             }
         }
     }
 
-    LaunchedEffect(exoPlayer, currentIndex) {
-        var lastFrames = -1
-        var lastTime = 0L
-        var frozenSeconds = 0
+    LaunchedEffect(vlcPlayer, currentIndex) {
         while (true) {
             delay(1500L)
-            val headerFps = exoPlayer.videoFormat?.frameRate ?: -1f
-            if (headerFps > 0f) {
-                videoFps = headerFps.roundToInt()
-            }
-            val counters = exoPlayer.videoDecoderCounters
-            if (counters != null) {
-                val nowFrames = counters.renderedOutputBufferCount
-                val nowTime = SystemClock.elapsedRealtime()
-                if (lastFrames >= 0 && nowTime > lastTime) {
-                    if (nowFrames > lastFrames) {
-                        frozenSeconds = 0
-                        if (headerFps <= 0f) {
-                            val calc = ((nowFrames - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
-                            if (calc in 10..120) {
-                                videoFps = when {
-                                    calc in 23..26 -> 25
-                                    calc in 28..32 -> 30
-                                    calc in 47..53 -> 50
-                                    calc in 57..63 -> 60
-                                    else -> calc
-                                }
-                            }
-                        }
-                    } else if (exoPlayer.playbackState == Player.STATE_READY && exoPlayer.isPlaying && nowFrames > 0) {
-                        frozenSeconds++
-                        if (frozenSeconds >= 3) {
-                            frozenSeconds = 0
-                            exoPlayer.prepare()
-                            exoPlayer.playWhenReady = true
+            val vTrack = vlcPlayer.currentVideoTrack
+            if (vTrack != null) {
+                if (vTrack.height > 0) videoHeight = vTrack.height
+                if (vTrack.frameRateNum > 0 && vTrack.frameRateDen > 0) {
+                    val calc = (vTrack.frameRateNum.toFloat() / vTrack.frameRateDen.toFloat()).roundToInt()
+                    if (calc in 10..120) {
+                        videoFps = when {
+                            calc in 23..26 -> 25
+                            calc in 28..32 -> 30
+                            calc in 47..53 -> 50
+                            calc in 57..63 -> 60
+                            else -> calc
                         }
                     }
                 }
-                lastFrames = nowFrames
-                lastTime = nowTime
             }
         }
     }
-    DisposableEffect(exoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                isBuffering = (state == Player.STATE_BUFFERING)
-                if (state == Player.STATE_READY) {
+    DisposableEffect(vlcPlayer) {
+        val eventListener = MediaPlayer.EventListener { event ->
+            when (event.type) {
+                MediaPlayer.Event.Opening -> {
+                    isBuffering = true
+                    hasNoSignal = false
+                }
+                MediaPlayer.Event.Buffering -> {
+                    isBuffering = (event.buffering < 100f)
+                }
+                MediaPlayer.Event.Playing -> {
+                    isBuffering = false
                     retryAttempt = 0
                     hasNoSignal = false
                     isOffline = false
-                } else if (state == Player.STATE_ENDED) {
-                    isBuffering = false
-                    hasNoSignal = true
                 }
-            }
-            override fun onVideoSizeChanged(size: VideoSize) {
-                videoHeight = size.height
-                hasNoSignal = false
-            }
-            override fun onPlayerError(error: PlaybackException) {
-                scope.launch {
-                    if (!isInternetAvailable(context)) {
-                        isOffline = true
-                        isBuffering = false
-                        return@launch
-                    }
-                    val playingCh = filteredChannels.getOrNull(currentIndex)
-                    val isExternalServer = playingCh != null && playingCh.serverUrl.isNotEmpty() &&
-                        (playingCh.serverUrl != prefs.serverUrl || playingCh.username != prefs.username)
-
-                    if (!isExternalServer && checkServerExpired()) {
-                        isServerExpired = true
-                        isBuffering = false
-                        hasNoSignal = true
-                        return@launch
-                    }
-                    if (filteredChannels.isNotEmpty() && retryAttempt < 2) {
-                        retryAttempt++
-                        delay(800L)
-                        val prefFmt = prefs.streamFormat
-                        val nextFmt = if (prefFmt == "auto") {
-                            if (activeFormat == "ts") "m3u8" else "ts"
-                        } else {
-                            prefFmt
+                MediaPlayer.Event.EndReached, MediaPlayer.Event.EncounteredError -> {
+                    scope.launch {
+                        if (!isInternetAvailable(context)) {
+                            isOffline = true
+                            isBuffering = false
+                            return@launch
                         }
-                        playChannelAt(currentIndex, overrideFormat = nextFmt)
-                    } else {
-                        isBuffering = false
-                        hasNoSignal = true
+                        val playingCh = filteredChannels.getOrNull(currentIndex)
+                        val isExternalServer = playingCh != null && playingCh.serverUrl.isNotEmpty() &&
+                            (playingCh.serverUrl != prefs.serverUrl || playingCh.username != prefs.username)
+
+                        if (!isExternalServer && checkServerExpired()) {
+                            isServerExpired = true
+                            isBuffering = false
+                            hasNoSignal = true
+                            return@launch
+                        }
+                        if (filteredChannels.isNotEmpty() && retryAttempt < 2) {
+                            retryAttempt++
+                            delay(800L)
+                            val prefFmt = prefs.streamFormat
+                            val nextFmt = if (prefFmt == "auto") {
+                                if (activeFormat == "ts") "m3u8" else "ts"
+                            } else {
+                                prefFmt
+                            }
+                            playChannelAt(currentIndex, overrideFormat = nextFmt)
+                        } else {
+                            isBuffering = false
+                            hasNoSignal = true
+                        }
                     }
                 }
             }
         }
-        exoPlayer.addListener(listener)
+        vlcPlayer.setEventListener(eventListener)
         onDispose {
-            exoPlayer.removeListener(listener)
-            exoPlayer.release()
+            vlcPlayer.setEventListener(null)
+            vlcPlayer.stop()
+            vlcPlayer.detachViews()
+            vlcPlayer.release()
+            libVlc.release()
         }
     }
 
@@ -556,29 +507,29 @@ fun PlayerScreen(
                     }
                 }
         ) {
+            val currentAspect = remember(settingsTick) { prefs.aspectMode }
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
+                    VLCVideoLayout(ctx).apply {
                         isFocusable = false
                         isFocusableInTouchMode = false
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
-                        player = exoPlayer
-                        resizeMode = if (prefs.aspectMode == "fill") {
-                            AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        vlcPlayer.attachViews(this, null, false, false)
+                        vlcPlayer.videoScale = if (currentAspect == "fill") {
+                            MediaPlayer.ScaleType.SURFACE_FILL
                         } else {
-                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            MediaPlayer.ScaleType.SURFACE_BEST_FIT
                         }
                     }
                 },
-                update = { view ->
-                    view.resizeMode = if (prefs.aspectMode == "fill") {
-                        AspectRatioFrameLayout.RESIZE_MODE_FILL
+                update = {
+                    vlcPlayer.videoScale = if (currentAspect == "fill") {
+                        MediaPlayer.ScaleType.SURFACE_FILL
                     } else {
-                        AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        MediaPlayer.ScaleType.SURFACE_BEST_FIT
                     }
                 },
                 modifier = Modifier.fillMaxSize()
