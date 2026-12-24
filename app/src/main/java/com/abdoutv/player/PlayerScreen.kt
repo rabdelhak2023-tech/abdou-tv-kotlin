@@ -1,6 +1,9 @@
 package com.abdoutv.player
 
 import android.app.Activity
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
 import android.view.ViewGroup
@@ -40,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +68,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import kotlin.math.roundToInt
+
+private fun isInternetAvailable(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+    } else {
+        @Suppress("DEPRECATION")
+        return cm.activeNetworkInfo?.isConnected == true
+    }
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -100,6 +119,7 @@ fun PlayerScreen(
     var isBuffering by remember { mutableStateOf(false) }
     var hasNoSignal by remember { mutableStateOf(false) }
     var isServerExpired by remember { mutableStateOf(false) }
+    var isOffline by remember { mutableStateOf(!isInternetAvailable(context)) }
     var showOverlay by remember { mutableStateOf(false) }
     var showCategories by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -185,6 +205,13 @@ fun PlayerScreen(
         bannerTick++
         prefs.lastStreamId = ch.id
 
+        if (!isInternetAvailable(context)) {
+            isOffline = true
+            isBuffering = false
+            return
+        }
+        isOffline = false
+
         val url = XtreamApi.buildStreamUrl(prefs.serverUrl, prefs.username, prefs.password, ch.id, fmt)
         val dsFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(prefs.userAgent)
@@ -196,6 +223,22 @@ fun PlayerScreen(
         exoPlayer.setMediaSource(mediaSource)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000L)
+            val online = isInternetAvailable(context)
+            if (isOffline && online) {
+                isOffline = false
+                if (filteredChannels.isNotEmpty()) {
+                    playChannelAt(currentIndex)
+                }
+            } else if (!online) {
+                isOffline = true
+                isBuffering = false
+            }
+        }
     }
 
     LaunchedEffect(exoPlayer, currentIndex) {
@@ -248,6 +291,7 @@ fun PlayerScreen(
                 if (state == Player.STATE_READY) {
                     retryAttempt = 0
                     hasNoSignal = false
+                    isOffline = false
                 } else if (state == Player.STATE_ENDED) {
                     isBuffering = false
                     hasNoSignal = true
@@ -259,6 +303,11 @@ fun PlayerScreen(
             }
             override fun onPlayerError(error: PlaybackException) {
                 scope.launch {
+                    if (!isInternetAvailable(context)) {
+                        isOffline = true
+                        isBuffering = false
+                        return@launch
+                    }
                     if (checkServerExpired()) {
                         isServerExpired = true
                         isBuffering = false
@@ -333,21 +382,28 @@ fun PlayerScreen(
             }
         } catch (_: Exception) {
             isLoading = false
-            hasNoSignal = true
+            if (!isInternetAvailable(context)) {
+                isOffline = true
+            } else {
+                hasNoSignal = true
+            }
         }
     }
     LaunchedEffect(Unit) {
+        isOffline = !isInternetAvailable(context)
         isServerExpired = checkServerExpired()
         loadAll(false)
-        val status = XtreamApi.getAccountStatus(prefs.serverUrl, prefs.username, prefs.password)
-        if (status != null) {
-            prefs.cachedExpiry = status.expiryFormatted
-            prefs.cachedExpiryMillis = status.expiryMillis
-            expiryInfo = status.expiryFormatted
-            expiryMillis = status.expiryMillis
-            val expiredByStatus = !status.status.equals(AppLang.t("active"), true) &&
-                !status.status.equals("Active", true)
-            isServerExpired = expiredByStatus || checkServerExpired()
+        if (!isOffline) {
+            val status = XtreamApi.getAccountStatus(prefs.serverUrl, prefs.username, prefs.password)
+            if (status != null) {
+                prefs.cachedExpiry = status.expiryFormatted
+                prefs.cachedExpiryMillis = status.expiryMillis
+                expiryInfo = status.expiryFormatted
+                expiryMillis = status.expiryMillis
+                val expiredByStatus = !status.status.equals(AppLang.t("active"), true) &&
+                    !status.status.equals("Active", true)
+                isServerExpired = expiredByStatus || checkServerExpired()
+            }
         }
     }
 
@@ -587,25 +643,36 @@ fun PlayerScreen(
                 CircularProgressIndicator(color = colors.accent, modifier = Modifier.align(Alignment.Center))
             }
 
+            // رسائل الحالة في وسط الشاشة: بدون إطار وباللغة المختارة مباشرة
+            val currentLang = remember(settingsTick) { prefs.appLang }
             val expiredNow = isServerExpired || checkServerExpired()
-            if ((hasNoSignal || expiredNow) && !isLoading && !isBuffering) {
-                val msgText = if (expiredNow) AppLang.t("server_expired") else AppLang.t("no_signal")
-
-                Surface(
-                    modifier = Modifier.align(Alignment.Center),
-                    shape = colors.panelShape,
-                    color = colors.panelBg,
-                    border = BorderStroke(1.5.dp, Color(0xFFFF5252).copy(alpha = 0.85f)),
-                    shadowElevation = 12.dp
-                ) {
-                    Text(
-                        text = msgText,
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp)
-                    )
+            if ((isOffline || hasNoSignal || expiredNow) && !isLoading && !isBuffering) {
+                val msgText = remember(currentLang, isOffline, expiredNow) {
+                    AppLang.current = currentLang
+                    when {
+                        isOffline -> AppLang.t("no_internet")
+                        expiredNow -> AppLang.t("server_expired")
+                        else -> AppLang.t("no_signal")
+                    }
                 }
+
+                Text(
+                    text = msgText,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.9f),
+                            offset = Offset(2f, 2f),
+                            blurRadius = 8f
+                        )
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 24.dp)
+                )
             }
 
             if (!showSettings && !showManage) {
