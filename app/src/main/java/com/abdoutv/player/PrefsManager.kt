@@ -49,6 +49,11 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("app_theme", "dark") ?: "dark"
         set(v) = prefs.edit().putString("app_theme", v).apply()
 
+    // "rounded" (منحنية), "sharp" (حادة), "cut" (هندسي فني مشطوف)
+    var cornerStyle: String
+        get() = prefs.getString("corner_style", "rounded") ?: "rounded"
+        set(v) = prefs.edit().putString("corner_style", v).apply()
+
     var streamFormat: String
         get() = prefs.getString("stream_format", "auto") ?: "auto"
         set(v) = prefs.edit().putString("stream_format", v).apply()
