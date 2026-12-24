@@ -47,6 +47,8 @@ fun SideSettingsOverlay(
     var cornerStyle by remember {
         mutableStateOf(if (prefs.cornerStyle == "meander") "rounded" else prefs.cornerStyle)
     }
+    var clockPosition by remember { mutableStateOf(prefs.clockPosition) }
+    var clockAlpha by remember { mutableFloatStateOf(prefs.clockAlpha) }
     var streamFormat by remember { mutableStateOf(prefs.streamFormat) }
     var aspectMode by remember { mutableStateOf(prefs.aspectMode) }
     var bannerDuration by remember { mutableIntStateOf(prefs.bannerDuration) }
@@ -401,6 +403,59 @@ fun SideSettingsOverlay(
                             item {
                                 SubOptionTile("هندسي مشطوف (Cut Corner)", null, cornerStyle == "cut", colors) {
                                     cornerStyle = "cut"; prefs.cornerStyle = "cut"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("الساعة على الشاشة (Screen Clock)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            item {
+                                SubOptionTile("إخفاء الساعة (Off)", null, clockPosition == "off", colors) {
+                                    clockPosition = "off"; prefs.clockPosition = "off"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("أعلى اليمين (Top Right)", null, clockPosition == "top_right", colors) {
+                                    clockPosition = "top_right"; prefs.clockPosition = "top_right"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("أعلى اليسار (Top Left)", null, clockPosition == "top_left", colors) {
+                                    clockPosition = "top_left"; prefs.clockPosition = "top_left"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("أسفل اليمين (Bottom Right)", null, clockPosition == "bottom_right", colors) {
+                                    clockPosition = "bottom_right"; prefs.clockPosition = "bottom_right"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("أسفل اليسار (Bottom Left)", null, clockPosition == "bottom_left", colors) {
+                                    clockPosition = "bottom_left"; prefs.clockPosition = "bottom_left"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("شفافية الساعة (Clock Opacity)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            item {
+                                SubOptionTile("واضحة بالكامل (100%)", null, clockAlpha >= 0.9f, colors) {
+                                    clockAlpha = 1.0f; prefs.clockAlpha = 1.0f; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("شفافية خفيفة (70%)", null, clockAlpha in 0.6f..0.89f, colors) {
+                                    clockAlpha = 0.7f; prefs.clockAlpha = 0.7f; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("شفافية متوسطة (45%)", null, clockAlpha in 0.35f..0.59f, colors) {
+                                    clockAlpha = 0.45f; prefs.clockAlpha = 0.45f; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("شفافية عالية (25%)", null, clockAlpha < 0.35f, colors) {
+                                    clockAlpha = 0.25f; prefs.clockAlpha = 0.25f; onPrefsChanged()
                                 }
                             }
                             item {
