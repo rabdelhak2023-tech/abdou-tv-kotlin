@@ -49,10 +49,19 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("app_theme", "dark") ?: "dark"
         set(v) = prefs.edit().putString("app_theme", v).apply()
 
-    // "rounded" (منحنية), "sharp" (حادة), "cut" (هندسي فني مشطوف)
     var cornerStyle: String
         get() = prefs.getString("corner_style", "rounded") ?: "rounded"
         set(v) = prefs.edit().putString("corner_style", v).apply()
+
+    // "off", "top_right", "top_left", "bottom_right", "bottom_left"
+    var clockPosition: String
+        get() = prefs.getString("clock_position", "off") ?: "off"
+        set(v) = prefs.edit().putString("clock_position", v).apply()
+
+    // درجة وضوح الساعة: 1.0f, 0.7f, 0.45f, 0.25f
+    var clockAlpha: Float
+        get() = prefs.getFloat("clock_alpha", 0.85f)
+        set(v) = prefs.edit().putFloat("clock_alpha", v).apply()
 
     var streamFormat: String
         get() = prefs.getString("stream_format", "auto") ?: "auto"
