@@ -106,7 +106,7 @@ fun PlayerScreen(
 
     val exoPlayer = remember {
         val renderersFactory = DefaultRenderersFactory(context).apply {
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             setEnableDecoderFallback(true)
         }
         val trackSelector = DefaultTrackSelector(context).apply {
@@ -179,36 +179,47 @@ fun PlayerScreen(
     LaunchedEffect(exoPlayer, currentIndex) {
         var lastFrames = -1
         var lastTime = 0L
+        var frozenSeconds = 0
         while (true) {
             delay(1000L)
             val headerFps = exoPlayer.videoFormat?.frameRate ?: -1f
             if (headerFps > 0f) {
                 videoFps = headerFps.roundToInt()
-            } else {
-                val counters = exoPlayer.videoDecoderCounters
-                if (counters != null) {
-                    counters.ensureUpdated()
-                    val nowFrames = counters.renderedOutputBufferCount
-                    val nowTime = SystemClock.elapsedRealtime()
-                    if (lastFrames >= 0 && nowTime > lastTime && nowFrames > lastFrames) {
-                        val calc = ((nowFrames - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
-                        if (calc in 10..120) {
-                            videoFps = when {
-                                calc in 23..26 -> 25
-                                calc in 28..32 -> 30
-                                calc in 47..53 -> 50
-                                calc in 57..63 -> 60
-                                else -> calc
+            }
+            val counters = exoPlayer.videoDecoderCounters
+            if (counters != null) {
+                counters.ensureUpdated()
+                val nowFrames = counters.renderedOutputBufferCount
+                val nowTime = SystemClock.elapsedRealtime()
+                if (lastFrames >= 0 && nowTime > lastTime) {
+                    if (nowFrames > lastFrames) {
+                        frozenSeconds = 0
+                        if (headerFps <= 0f) {
+                            val calc = ((nowFrames - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
+                            if (calc in 10..120) {
+                                videoFps = when {
+                                    calc in 23..26 -> 25
+                                    calc in 28..32 -> 30
+                                    calc in 47..53 -> 50
+                                    calc in 57..63 -> 60
+                                    else -> calc
+                                }
                             }
                         }
+                    } else if (exoPlayer.playbackState == Player.STATE_READY && exoPlayer.isPlaying && nowFrames > 0) {
+                        frozenSeconds++
+                        if (frozenSeconds >= 4) {
+                            frozenSeconds = 0
+                            exoPlayer.prepare()
+                            exoPlayer.playWhenReady = true
+                        }
                     }
-                    lastFrames = nowFrames
-                    lastTime = nowTime
                 }
+                lastFrames = nowFrames
+                lastTime = nowTime
             }
         }
     }
-
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -304,7 +315,6 @@ fun PlayerScreen(
             hasNoSignal = true
         }
     }
-
     LaunchedEffect(Unit) {
         isServerExpired = checkServerExpired()
         loadAll(false)
