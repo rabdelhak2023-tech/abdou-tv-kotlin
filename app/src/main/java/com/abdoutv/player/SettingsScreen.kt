@@ -21,7 +21,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -398,8 +397,13 @@ fun SideSettingsOverlay(
                                 }
                             }
                             item {
-                                SubOptionTile("هندسي فني (Cut Corner)", null, cornerStyle == "cut", colors) {
+                                SubOptionTile("هندسي مشطوف (Cut Corner)", null, cornerStyle == "cut", colors) {
                                     cornerStyle = "cut"; prefs.cornerStyle = "cut"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("زوايا متاهة فنية (Meander)", null, cornerStyle == "meander", colors) {
+                                    cornerStyle = "meander"; prefs.cornerStyle = "meander"; onPrefsChanged()
                                 }
                             }
                             item {
@@ -441,7 +445,6 @@ fun SideSettingsOverlay(
                                 }
                             }
                         }
-
                         if (subPage == "sync") {
                             item {
                                 SubOptionTile(AppLang.t("clear_cache"), null, false, colors, Modifier.focusRequester(firstItemFocus)) {
@@ -523,6 +526,7 @@ fun SideSettingsOverlay(
         }
     }
 }
+
 @Composable
 private fun MainMenuTile(
     icon: ImageVector,
