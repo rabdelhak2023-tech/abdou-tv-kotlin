@@ -65,6 +65,11 @@ class PrefsManager(context: Context) {
         get() = prefs.getFloat("clock_alpha", 0.85f)
         set(v) = prefs.edit().putFloat("clock_alpha", v).apply()
 
+    // حجم خط الساعة: 18, 24, 32, 40
+    var clockSize: Int
+        get() = prefs.getInt("clock_size", 24)
+        set(v) = prefs.edit().putInt("clock_size", v).apply()
+
     var streamFormat: String
         get() = prefs.getString("stream_format", "auto") ?: "auto"
         set(v) = prefs.edit().putString("stream_format", v).apply()
