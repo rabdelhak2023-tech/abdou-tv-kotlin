@@ -55,6 +55,7 @@ fun SideSettingsOverlay(
     var bannerDuration by remember { mutableIntStateOf(prefs.bannerDuration) }
     var userAgent by remember { mutableStateOf(prefs.userAgent) }
     var servers by remember { mutableStateOf(prefs.getServers().toList()) }
+    var globalFavorites by remember { mutableStateOf(prefs.getGlobalFavorites().toList()) }
     var accountStatus by remember { mutableStateOf<AccountStatus?>(null) }
     var statusText by remember { mutableStateOf(AppLang.t("checking")) }
 
@@ -88,7 +89,6 @@ fun SideSettingsOverlay(
             statusText = AppLang.t("fetch_failed")
         }
     }
-
     val colors = ThemeHelper.getColors(appTheme, cornerStyle)
 
     val headerTitle = when (subPage) {
@@ -96,8 +96,10 @@ fun SideSettingsOverlay(
         "player" -> AppLang.t("format_sec")
         "appearance" -> AppLang.t("theme_sec")
         "sync" -> AppLang.t("sync_sec")
+        "favorites" -> AppLang.t("manage_fav_sec")
         else -> AppLang.t("settings_title")
     }
+
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -168,12 +170,26 @@ fun SideSettingsOverlay(
                                         modifier = Modifier.padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Color(0xFF69F0AE), modifier = Modifier.size(20.dp))
+                                        Icon(
+                                            Icons.Rounded.VerifiedUser,
+                                            contentDescription = null,
+                                            tint = Color(0xFF69F0AE),
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Column {
-                                            Text("${AppLang.t("status")}: $statusText", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text(
+                                                "${AppLang.t("status")}: $statusText",
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
                                             val exp = accountStatus?.expiryFormatted ?: prefs.cachedExpiry.ifEmpty { "--" }
-                                            Text("${AppLang.t("expiry")}: $exp", color = Color(0xFFFFAB40), fontSize = 11.sp)
+                                            Text(
+                                                "${AppLang.t("expiry")}: $exp",
+                                                color = Color(0xFFFFAB40),
+                                                fontSize = 11.sp
+                                            )
                                         }
                                     }
                                 }
@@ -189,7 +205,6 @@ fun SideSettingsOverlay(
                                     onClick = { subPage = "servers" }
                                 )
                             }
-
                             item {
                                 MainMenuTile(
                                     icon = Icons.Rounded.LiveTv,
@@ -222,6 +237,19 @@ fun SideSettingsOverlay(
 
                             item {
                                 MainMenuTile(
+                                    icon = Icons.Rounded.Star,
+                                    title = AppLang.t("manage_fav_sec"),
+                                    subtitle = "${globalFavorites.size} • ${AppLang.t("manage_fav_sub")}",
+                                    colors = colors,
+                                    onClick = {
+                                        globalFavorites = prefs.getGlobalFavorites().toList()
+                                        subPage = "favorites"
+                                    }
+                                )
+                            }
+
+                            item {
+                                MainMenuTile(
                                     icon = Icons.Rounded.CleaningServices,
                                     title = AppLang.t("sync_sec"),
                                     subtitle = AppLang.t("clear_cache"),
@@ -230,6 +258,7 @@ fun SideSettingsOverlay(
                                 )
                             }
                         }
+
                         if (subPage == "servers") {
                             item {
                                 SubOptionTile(
@@ -363,6 +392,7 @@ fun SideSettingsOverlay(
                                 }
                             }
                         }
+
                         if (subPage == "appearance") {
                             item {
                                 Text(AppLang.t("theme_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -387,6 +417,7 @@ fun SideSettingsOverlay(
                                     appTheme = "gold"; prefs.appTheme = "gold"; onPrefsChanged()
                                 }
                             }
+
                             item {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text("شكل الزوايا (Corner Style)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -521,18 +552,95 @@ fun SideSettingsOverlay(
                                     bannerDuration = 8; prefs.bannerDuration = 8; onPrefsChanged()
                                 }
                             }
+                            item {
+                                SubOptionTile(AppLang.t("sec_10"), null, bannerDuration == 10, colors) {
+                                    bannerDuration = 10; prefs.bannerDuration = 10; onPrefsChanged()
+                                }
+                            }
+                        }
+                        if (subPage == "favorites") {
+                            if (globalFavorites.isEmpty()) {
+                                item {
+                                    Text(
+                                        text = AppLang.t("no_favs_yet"),
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                            } else {
+                                items(globalFavorites.size) { idx ->
+                                    val favCh = globalFavorites[idx]
+                                    Surface(
+                                        shape = colors.itemShape,
+                                        color = colors.cardBg,
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${idx + 1}. ${favCh.name}",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (favCh.serverName.isNotEmpty()) {
+                                                    Text(
+                                                        text = favCh.serverName,
+                                                        color = colors.accent,
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                            }
+                                            IconButton(
+                                                modifier = (if (idx == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
+                                                    .size(34.dp),
+                                                onClick = {
+                                                    globalFavorites = prefs.toggleGlobalFavorite(favCh)
+                                                    onPrefsChanged()
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFF5252),
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         if (subPage == "sync") {
                             item {
-                                SubOptionTile(AppLang.t("clear_cache"), null, false, colors, Modifier.focusRequester(firstItemFocus)) {
+                                SubOptionTile(
+                                    AppLang.t("clear_cache"),
+                                    null,
+                                    false,
+                                    colors,
+                                    Modifier.focusRequester(firstItemFocus)
+                                ) {
                                     prefs.clearStreamCache()
                                     onRefreshChannels()
                                     onClose()
                                 }
                             }
                             item {
-                                SubOptionTile(AppLang.t("logout_all"), null, false, colors.copy(accent = Color(0xFFFF5252), onAccent = Color.White)) {
+                                SubOptionTile(
+                                    AppLang.t("logout_all"),
+                                    null,
+                                    false,
+                                    colors.copy(accent = Color(0xFFFF5252), onAccent = Color.White)
+                                ) {
                                     prefs.clearAll()
                                     onLogoutAll()
                                 }
@@ -552,13 +660,39 @@ fun SideSettingsOverlay(
             AlertDialog(
                 onDismissRequest = { showServerDialog = false },
                 containerColor = colors.cardBg,
-                title = { Text(if (editIndex != null) AppLang.t("edit_server") else AppLang.t("add_server"), color = Color.White) },
+                title = {
+                    Text(
+                        if (editIndex != null) AppLang.t("edit_server") else AppLang.t("add_server"),
+                        color = Color.White
+                    )
+                },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = sName, onValueChange = { sName = it }, label = { Text(AppLang.t("server_name_hint")) }, singleLine = true)
-                        OutlinedTextField(value = sUrl, onValueChange = { sUrl = it }, label = { Text(AppLang.t("server_url")) }, singleLine = true)
-                        OutlinedTextField(value = sUser, onValueChange = { sUser = it }, label = { Text(AppLang.t("username")) }, singleLine = true)
-                        OutlinedTextField(value = sPass, onValueChange = { sPass = it }, label = { Text(AppLang.t("password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        OutlinedTextField(
+                            value = sName,
+                            onValueChange = { sName = it },
+                            label = { Text(AppLang.t("server_name_hint")) },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = sUrl,
+                            onValueChange = { sUrl = it },
+                            label = { Text(AppLang.t("server_url")) },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = sUser,
+                            onValueChange = { sUser = it },
+                            label = { Text(AppLang.t("username")) },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = sPass,
+                            onValueChange = { sPass = it },
+                            label = { Text(AppLang.t("password")) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation()
+                        )
                     }
                 },
                 confirmButton = {
@@ -593,11 +727,16 @@ fun SideSettingsOverlay(
                             }
                         }
                     ) {
-                        Text(if (editIndex != null) AppLang.t("save") else AppLang.t("save_and_run"), color = colors.onAccent)
+                        Text(
+                            if (editIndex != null) AppLang.t("save") else AppLang.t("save_and_run"),
+                            color = colors.onAccent
+                        )
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showServerDialog = false }) { Text(AppLang.t("cancel")) }
+                    TextButton(onClick = { showServerDialog = false }) {
+                        Text(AppLang.t("cancel"))
+                    }
                 }
             )
         }
