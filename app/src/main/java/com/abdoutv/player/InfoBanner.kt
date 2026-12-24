@@ -44,6 +44,7 @@ fun ReceiverInfoBanner(
     channelLogo: String,
     aspectMode: String,
     appTheme: String,
+    cornerStyle: String,
     expiryInfo: String,
     expiryMillis: Long,
     startMargin: Dp,
@@ -74,11 +75,7 @@ fun ReceiverInfoBanner(
         cal.get(Calendar.YEAR)
     )
 
-    val isBlue = appTheme == "blue"
-    val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
-    val bannerBg = if (isBlue) Color(0xFF0A1428).copy(alpha = 0.94f) else Color(0xFF141414).copy(alpha = 0.94f)
-    val numTextColor = if (isBlue) Color.Black else Color.White
-
+    val colors = ThemeHelper.getColors(appTheme, cornerStyle)
     val isExpired = expiryMillis > 0L && nowMillis > expiryMillis
     val expiryColor = if (isExpired) Color(0xFFFF5252) else Color(0xFFFFAB40)
 
@@ -97,9 +94,9 @@ fun ReceiverInfoBanner(
         ) {
             Surface(
                 modifier = Modifier.widthIn(max = 840.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = bannerBg,
-                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f)),
+                shape = colors.panelShape,
+                color = colors.panelBg,
+                border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.85f)),
                 shadowElevation = 10.dp
             ) {
                 Row(
@@ -108,12 +105,12 @@ fun ReceiverInfoBanner(
                 ) {
                     Box(
                         modifier = Modifier
-                            .background(accentColor, RoundedCornerShape(8.dp))
+                            .background(colors.accent, colors.itemShape)
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = chNum,
-                            color = numTextColor,
+                            color = colors.onAccent,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -124,9 +121,9 @@ fun ReceiverInfoBanner(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(colors.itemShape)
                             .background(Color.White.copy(alpha = 0.06f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), colors.itemShape),
                         contentAlignment = Alignment.Center
                     ) {
                         if (channelLogo.isNotBlank()) {
