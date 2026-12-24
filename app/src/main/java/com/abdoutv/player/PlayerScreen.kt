@@ -77,6 +77,8 @@ fun PlayerScreen(
     var currentIndex by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
+    var hasNoSignal by remember { mutableStateOf(false) }
+    var isServerExpired by remember { mutableStateOf(false) }
     var showOverlay by remember { mutableStateOf(false) }
     var showCategories by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -140,12 +142,20 @@ fun PlayerScreen(
                 playWhenReady = true
             }
     }
+    fun checkServerExpired(): Boolean {
+        val exp = expiryMillis
+        return exp > 0L && System.currentTimeMillis() > exp
+    }
+
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
         val prefFmt = prefs.streamFormat
         val fmt = overrideFormat ?: (if (prefFmt == "auto") "ts" else prefFmt)
-        if (overrideFormat == null) retryAttempt = 0
+        if (overrideFormat == null) {
+            retryAttempt = 0
+            hasNoSignal = false
+        }
         activeFormat = fmt
         currentIndex = index
         isBuffering = true
@@ -205,16 +215,27 @@ fun PlayerScreen(
                 isBuffering = (state == Player.STATE_BUFFERING)
                 if (state == Player.STATE_READY) {
                     retryAttempt = 0
+                    hasNoSignal = false
+                } else if (state == Player.STATE_ENDED) {
+                    isBuffering = false
+                    hasNoSignal = true
                 }
             }
             override fun onVideoSizeChanged(size: VideoSize) {
                 videoHeight = size.height
+                hasNoSignal = false
             }
             override fun onPlayerError(error: PlaybackException) {
                 scope.launch {
-                    if (filteredChannels.isNotEmpty() && retryAttempt < 4) {
+                    if (checkServerExpired()) {
+                        isServerExpired = true
+                        isBuffering = false
+                        hasNoSignal = true
+                        return@launch
+                    }
+                    if (filteredChannels.isNotEmpty() && retryAttempt < 2) {
                         retryAttempt++
-                        delay(1000L)
+                        delay(800L)
                         val prefFmt = prefs.streamFormat
                         val nextFmt = if (prefFmt == "auto") {
                             if (activeFormat == "ts") "m3u8" else "ts"
@@ -222,6 +243,9 @@ fun PlayerScreen(
                             prefFmt
                         }
                         playChannelAt(currentIndex, overrideFormat = nextFmt)
+                    } else {
+                        isBuffering = false
+                        hasNoSignal = true
                     }
                 }
             }
@@ -272,13 +296,17 @@ fun PlayerScreen(
             if (filtered.isNotEmpty()) {
                 val idx = filtered.indexOfFirst { it.id == lastId }.let { if (it != -1) it else 0 }
                 playChannelAt(idx)
+            } else {
+                hasNoSignal = true
             }
         } catch (_: Exception) {
             isLoading = false
+            hasNoSignal = true
         }
     }
 
     LaunchedEffect(Unit) {
+        isServerExpired = checkServerExpired()
         loadAll(false)
         val status = XtreamApi.getAccountStatus(prefs.serverUrl, prefs.username, prefs.password)
         if (status != null) {
@@ -286,6 +314,9 @@ fun PlayerScreen(
             prefs.cachedExpiryMillis = status.expiryMillis
             expiryInfo = status.expiryFormatted
             expiryMillis = status.expiryMillis
+            val expiredByStatus = !status.status.equals(AppLang.t("active"), true) &&
+                !status.status.equals("Active", true)
+            isServerExpired = expiredByStatus || checkServerExpired()
         }
     }
 
@@ -347,6 +378,7 @@ fun PlayerScreen(
         settingsTick++
         expiryInfo = prefs.cachedExpiry
         expiryMillis = prefs.cachedExpiryMillis
+        isServerExpired = checkServerExpired()
         scope.launch {
             delay(100L)
             runCatching { playerFocus.requestFocus() }
@@ -476,6 +508,27 @@ fun PlayerScreen(
 
             if (isLoading || isBuffering) {
                 CircularProgressIndicator(color = colors.accent, modifier = Modifier.align(Alignment.Center))
+            }
+
+            val expiredNow = isServerExpired || checkServerExpired()
+            if ((hasNoSignal || expiredNow) && !isLoading && !isBuffering) {
+                val msgText = if (expiredNow) AppLang.t("server_expired") else AppLang.t("no_signal")
+
+                Surface(
+                    modifier = Modifier.align(Alignment.Center),
+                    shape = colors.panelShape,
+                    color = colors.panelBg,
+                    border = BorderStroke(1.5.dp, Color(0xFFFF5252).copy(alpha = 0.85f)),
+                    shadowElevation = 12.dp
+                ) {
+                    Text(
+                        text = msgText,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp)
+                    )
+                }
             }
 
             if (!showSettings && !showManage) {
@@ -687,6 +740,7 @@ fun PlayerScreen(
                         settingsTick++
                         expiryInfo = prefs.cachedExpiry
                         expiryMillis = prefs.cachedExpiryMillis
+                        isServerExpired = checkServerExpired()
                     },
                     onSwitchServer = {
                         showSettings = false
