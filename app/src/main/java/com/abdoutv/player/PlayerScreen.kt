@@ -157,23 +157,20 @@ fun PlayerScreen(
                 buildUponParameters()
                     .setTunnelingEnabled(false)
                     .setPreferredAudioLanguages("ar", "fr", "en", "und")
-                    .setSelectUndeterminedTextLanguage(true)
                     .setAllowVideoMixedMimeTypeAdaptiveness(true)
                     .setAllowAudioMixedMimeTypeAdaptiveness(true)
-                    .setAllowAudioMixedSampleRateAdaptiveness(true)
-                    .setAllowAudioMixedChannelCountAdaptiveness(true)
-                    .setExceedVideoConstraintsIfNecessary(true)
-                    .setExceedAudioConstraintsIfNecessary(true)
-                    .setExceedRendererCapabilitiesIfNecessary(true)
             )
         }
         val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         val loadControl = DefaultLoadControl.Builder()
             .setAllocator(allocator)
-            .setBufferDurationsMs(5000, 30000, 1000, 2000)
-            .setTargetBufferBytes(32 * 1024 * 1024)
+            .setBufferDurationsMs(
+                2500,  // minBufferMs
+                20000, // maxBufferMs
+                600,   // bufferForPlaybackMs (يفتح في 0.6 ثانية مع استقرار تام لسرعة 10 ميجا)
+                1200   // bufferForPlaybackAfterRebufferMs
+            )
             .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(2000, true)
             .build()
 
         val audioAttrs = AudioAttributes.Builder()
@@ -421,7 +418,6 @@ fun PlayerScreen(
             }
         }
     }
-
     LaunchedEffect(Unit) {
         isOffline = !isInternetAvailable(context)
         isServerExpired = checkServerExpired()
@@ -586,6 +582,7 @@ fun PlayerScreen(
                             useController = false
                             isFocusable = false
                             isFocusableInTouchMode = false
+                            setKeepContentOnPlayerReset(true)
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -867,7 +864,6 @@ fun PlayerScreen(
                                 }
                             }
                         }
-
                         Surface(
                             modifier = Modifier
                                 .width(256.dp)
