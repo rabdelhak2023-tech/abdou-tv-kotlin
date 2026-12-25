@@ -21,18 +21,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-private fun smartAlign(text: String): TextAlign {
-    val firstLetter = text.firstOrNull { it.isLetter() } ?: return TextAlign.Start
-    return if (firstLetter in '\u0600'..'\u06FF') TextAlign.Right else TextAlign.Left
+private fun isArabicText(text: String): Boolean {
+    val firstLetter = text.firstOrNull { it.isLetter() } ?: return false
+    return firstLetter in '\u0600'..'\u06FF'
 }
 
 @Composable
@@ -215,7 +216,7 @@ fun PortraitPhoneLayout(
             LazyColumn(
                 state = catListState,
                 modifier = Modifier
-                    .weight(0.36f)
+                    .weight(0.35f)
                     .fillMaxHeight()
                     .background(Color(0xFF11141D))
             ) {
@@ -249,15 +250,16 @@ fun PortraitPhoneLayout(
             LazyColumn(
                 state = chanListState,
                 modifier = Modifier
-                    .weight(0.64f)
+                    .weight(0.65f)
                     .fillMaxHeight()
                     .background(Color(0xFF090B10)),
-                contentPadding = PaddingValues(vertical = 4.dp)
+                contentPadding = PaddingValues(vertical = 2.dp)
             ) {
                 itemsIndexed(displayedChannels, key = { idx, ch -> "pch_${ch.id}_${ch.serverUrl}_$idx" }) { _, ch ->
                     val realIdx = filteredChannels.indexOf(ch)
                     val isPlaying = realIdx == currentIndex && realIdx != -1
                     val isFav = isFavChannel(ch)
+                    val nameDir = if (isArabicText(ch.name)) LayoutDirection.Rtl else LayoutDirection.Ltr
 
                     Row(
                         modifier = Modifier
@@ -266,16 +268,16 @@ fun PortraitPhoneLayout(
                             .clickable {
                                 if (realIdx != -1) onPlayChannel(realIdx)
                             }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(36.dp)
                                 .clip(colors.itemShape)
                                 .background(Color.White.copy(alpha = 0.94f))
                                 .border(
-                                    width = if (isPlaying) 1.8.dp else 0.dp,
+                                    width = if (isPlaying) 1.5.dp else 0.dp,
                                     color = if (isPlaying) colors.accent else Color.Transparent,
                                     shape = colors.itemShape
                                 ),
@@ -293,48 +295,47 @@ fun PortraitPhoneLayout(
                                     imageVector = Icons.Rounded.LiveTv,
                                     contentDescription = null,
                                     tint = Color(0xFF1E2430),
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = ch.name,
-                                color = if (isPlaying) colors.accent else Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp,
-                                textAlign = smartAlign(ch.name),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (selectedCatId == "FAV" && ch.serverName.isNotEmpty()) {
+                        CompositionLocalProvider(LocalLayoutDirection provides nameDir) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = ch.serverName,
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    fontSize = 10.5.sp,
-                                    textAlign = smartAlign(ch.serverName),
-                                    maxLines = 1,
+                                    text = ch.name,
+                                    color = if (isPlaying) colors.accent else Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                if (selectedCatId == "FAV" && ch.serverName.isNotEmpty()) {
+                                    Text(
+                                        text = ch.serverName,
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(4.dp))
-
                         IconButton(
                             onClick = { onToggleFav(ch) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(30.dp)
                         ) {
                             Icon(
                                 imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                 contentDescription = null,
                                 tint = if (isFav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.4f),
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -372,46 +373,53 @@ private fun PortraitCategoryTile(
     accent: Color,
     onClick: () -> Unit
 ) {
+    val catDir = if (isArabicText(name)) LayoutDirection.Rtl else LayoutDirection.Ltr
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (selected) Color.White.copy(alpha = 0.13f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selected) {
             Box(
                 modifier = Modifier
-                    .width(3.5.dp)
-                    .height(22.dp)
+                    .width(3.dp)
+                    .height(20.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(accent)
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                color = if (selected) Color.White else Color.White.copy(alpha = 0.85f),
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = 12.5.sp,
-                textAlign = smartAlign(name),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "$count",
-                color = if (selected) accent else Color.White.copy(alpha = 0.45f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = smartAlign(name),
-                modifier = Modifier.fillMaxWidth()
-            )
+        CompositionLocalProvider(LocalLayoutDirection provides catDir) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = name,
+                    color = if (selected) Color.White else Color.White.copy(alpha = 0.85f),
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "($count)",
+                    color = if (selected) accent else Color.White.copy(alpha = 0.45f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
+    HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
 }
 
 @Composable
