@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
         requestedOrientation = when (mode) {
             "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
     }
 }
