@@ -155,7 +155,7 @@ fun PlayerScreen(
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setTunnelingEnabled(true)
+                    .setTunnelingEnabled(false)
                     .setForceHighestSupportedBitrate(true)
                     .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
                     .setExceedVideoConstraintsIfNecessary(true)
