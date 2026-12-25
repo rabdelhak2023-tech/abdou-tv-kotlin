@@ -661,7 +661,7 @@ fun PlayerScreen(
                         settingsTick++
                     },
                     onSwitchToLandscape = {
-                        hostActivity?.applyOrientation("landscape")
+                        hostActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     },
                     onRefresh = { scope.launch { loadAll(true) } },
                     onOpenSettings = { openSideSettings() }
@@ -765,8 +765,34 @@ fun PlayerScreen(
                         startMargin = bannerStartMargin,
                         isVisible = showBanner || showOverlay
                     )
-                }
 
+                    if (showBanner || showOverlay) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(16.dp)
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                                .clickable {
+                                    scope.launch {
+                                        hostActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        delay(1200L)
+                                        hostActivity?.applyOrientation(prefs.screenOrientation)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FullscreenExit,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                }
                 if (showOverlay && !showSettings && !showManage) {
                     Row(
                         modifier = Modifier
@@ -835,7 +861,6 @@ fun PlayerScreen(
                                 }
                             }
                         }
-
                         Surface(
                             modifier = Modifier
                                 .width(256.dp)
