@@ -47,6 +47,8 @@ fun SideSettingsOverlay(
     var cornerStyle by remember {
         mutableStateOf(if (prefs.cornerStyle == "meander") "rounded" else prefs.cornerStyle)
     }
+    var screenOrientation by remember { mutableStateOf(prefs.screenOrientation) }
+    val hostActivity = androidx.compose.ui.platform.LocalContext.current as? MainActivity
     var clockPosition by remember { mutableStateOf(prefs.clockPosition) }
     var clockAlpha by remember { mutableFloatStateOf(prefs.clockAlpha) }
     var clockSize by remember { mutableIntStateOf(prefs.clockSize) }
@@ -99,7 +101,6 @@ fun SideSettingsOverlay(
         "favorites" -> AppLang.t("manage_fav_sec")
         else -> AppLang.t("settings_title")
     }
-
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -438,6 +439,78 @@ fun SideSettingsOverlay(
                                 }
                             }
                             item {
+                                SubOptionTile(
+                                    title = when (AppLang.current) {
+                                        "en" -> "beIN Sports Corners"
+                                        "fr" -> "Coins style beIN Sports"
+                                        else -> "حواف بي إن سبورتس (beIN)"
+                                    },
+                                    subtitle = null,
+                                    selected = cornerStyle == "bein",
+                                    colors = colors
+                                ) {
+                                    cornerStyle = "bein"; prefs.cornerStyle = "bein"; onPrefsChanged()
+                                }
+                            }
+                            item {
+                                Text(
+                                    text = when (AppLang.current) {
+                                        "en" -> "Screen Orientation"
+                                        "fr" -> "Orientation de l'écran"
+                                        else -> "اتجاه الشاشة"
+                                    },
+                                    color = colors.accent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                                )
+                            }
+                            item {
+                                SubOptionTile(
+                                    title = when (AppLang.current) {
+                                        "en" -> "Auto (Device Default)"
+                                        "fr" -> "Auto (Selon l'appareil)"
+                                        else -> "تلقائي حسب الجهاز"
+                                    },
+                                    subtitle = null,
+                                    selected = screenOrientation == "auto",
+                                    colors = colors
+                                ) {
+                                    screenOrientation = "auto"; prefs.screenOrientation = "auto"
+                                    hostActivity?.applyOrientation("auto"); onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile(
+                                    title = when (AppLang.current) {
+                                        "en" -> "Landscape (Horizontal)"
+                                        "fr" -> "Paysage (Horizontal)"
+                                        else -> "أفقي ثابت (تلفاز)"
+                                    },
+                                    subtitle = null,
+                                    selected = screenOrientation == "landscape",
+                                    colors = colors
+                                ) {
+                                    screenOrientation = "landscape"; prefs.screenOrientation = "landscape"
+                                    hostActivity?.applyOrientation("landscape"); onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile(
+                                    title = when (AppLang.current) {
+                                        "en" -> "Portrait (Vertical)"
+                                        "fr" -> "Portrait (Vertical)"
+                                        else -> "عمودي ثابت (هاتف)"
+                                    },
+                                    subtitle = null,
+                                    selected = screenOrientation == "portrait",
+                                    colors = colors
+                                ) {
+                                    screenOrientation = "portrait"; prefs.screenOrientation = "portrait"
+                                    hostActivity?.applyOrientation("portrait"); onPrefsChanged()
+                                }
+                            }
+                            item {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text("الساعة على الشاشة (Screen Clock)", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -571,50 +644,49 @@ fun SideSettingsOverlay(
                             } else {
                                 items(globalFavorites.size) { idx ->
                                     val favCh = globalFavorites[idx]
-                                    Surface(
-                                        shape = colors.itemShape,
-                                        color = colors.cardBg,
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "${idx + 1}. ${favCh.name}",
-                                                    color = Color.White,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 13.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (favCh.serverName.isNotEmpty()) {
-                                                    Text(
-                                                        text = favCh.serverName,
-                                                        color = colors.accent,
-                                                        fontSize = 11.sp
-                                                    )
-                                                }
+                                    var isFavFocused by remember { mutableStateOf(false) }
+                                    Row(
+                                        modifier = (if (idx == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
+                                            .fillMaxWidth()
+                                            .clip(colors.itemShape)
+                                            .background(if (isFavFocused) colors.accent else colors.cardBg)
+                                            .border(
+                                                width = if (isFavFocused) 2.dp else 1.dp,
+                                                color = if (isFavFocused) Color.White else Color.White.copy(alpha = 0.12f),
+                                                shape = colors.itemShape
+                                            )
+                                            .onFocusChanged { isFavFocused = it.isFocused }
+                                            .focusable()
+                                            .clickable {
+                                                globalFavorites = prefs.toggleGlobalFavorite(favCh)
+                                                onPrefsChanged()
                                             }
-                                            IconButton(
-                                                modifier = (if (idx == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
-                                                    .size(34.dp),
-                                                onClick = {
-                                                    globalFavorites = prefs.toggleGlobalFavorite(favCh)
-                                                    onPrefsChanged()
-                                                }
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.DeleteOutline,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFFFF5252),
-                                                    modifier = Modifier.size(19.dp)
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${idx + 1}. ${favCh.name}",
+                                                color = if (isFavFocused) colors.onAccent else Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (favCh.serverName.isNotEmpty()) {
+                                                Text(
+                                                    text = favCh.serverName,
+                                                    color = if (isFavFocused) colors.onAccent.copy(alpha = 0.85f) else colors.accent,
+                                                    fontSize = 11.sp
                                                 )
                                             }
                                         }
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = if (isFavFocused) colors.onAccent else Color(0xFFFF5252),
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                     }
                                 }
                             }
