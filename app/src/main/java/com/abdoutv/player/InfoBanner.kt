@@ -1,5 +1,7 @@
 package com.abdoutv.player
 
+import android.net.TrafficStats
+import android.os.Process
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -32,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.util.Calendar
+import java.util.Locale
 
 @Composable
 fun ReceiverInfoBanner(
@@ -51,11 +55,29 @@ fun ReceiverInfoBanner(
     isVisible: Boolean
 ) {
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var netSpeedText by remember { mutableStateOf("0 KB/s") }
 
     LaunchedEffect(Unit) {
+        val uid = Process.myUid()
+        var prevBytes = TrafficStats.getUidRxBytes(uid)
+        var prevTime = System.currentTimeMillis()
         while (true) {
             delay(1000L)
-            nowMillis = System.currentTimeMillis()
+            val currentTime = System.currentTimeMillis()
+            nowMillis = currentTime
+            val currentBytes = TrafficStats.getUidRxBytes(uid)
+            if (prevBytes >= 0 && currentBytes >= prevBytes) {
+                val deltaBytes = currentBytes - prevBytes
+                val deltaSec = ((currentTime - prevTime).coerceAtLeast(1L)) / 1000.0
+                val bytesPerSec = deltaBytes / deltaSec
+                netSpeedText = when {
+                    bytesPerSec >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB/s", bytesPerSec / (1024.0 * 1024.0))
+                    bytesPerSec >= 1024 -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
+                    else -> String.format(Locale.US, "%.0f B/s", bytesPerSec)
+                }
+            }
+            prevBytes = currentBytes
+            prevTime = currentTime
         }
     }
 
@@ -95,7 +117,7 @@ fun ReceiverInfoBanner(
             exit = fadeOut() + slideOutVertically { it / 2 }
         ) {
             Surface(
-                modifier = Modifier.widthIn(max = 840.dp),
+                modifier = Modifier.widthIn(max = 860.dp),
                 shape = colors.panelShape,
                 color = colors.panelBg,
                 border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.85f)),
@@ -114,7 +136,9 @@ fun ReceiverInfoBanner(
                             text = chNum,
                             color = colors.onAccent,
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -184,13 +208,37 @@ fun ReceiverInfoBanner(
 
                     Column(horizontalAlignment = Alignment.End) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .background(Color(0xFFEA80FC).copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                    .border(1.dp, Color(0xFFEA80FC), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Speed,
+                                    contentDescription = null,
+                                    tint = Color(0xFFEA80FC),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = netSpeedText,
+                                    color = Color(0xFFEA80FC),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(5.dp))
                             Box(
                                 modifier = Modifier
                                     .background(Color(0xFFFFC107).copy(alpha = 0.2f), RoundedCornerShape(6.dp))
                                     .border(1.dp, Color(0xFFFFC107), RoundedCornerShape(6.dp))
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
-                                Text(qualityLabel, color = Color(0xFFFFC107), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(qualityLabel, color = Color(0xFFFFC107), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             if (fpsLabel.isNotEmpty()) {
                                 Spacer(modifier = Modifier.width(5.dp))
@@ -200,7 +248,7 @@ fun ReceiverInfoBanner(
                                         .border(1.dp, Color(0xFF69F0AE), RoundedCornerShape(6.dp))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
-                                    Text(fpsLabel, color = Color(0xFF69F0AE), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(fpsLabel, color = Color(0xFF69F0AE), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                 }
                             }
                             Spacer(modifier = Modifier.width(5.dp))
@@ -210,7 +258,7 @@ fun ReceiverInfoBanner(
                                     .border(1.dp, Color(0xFF40C4FF), RoundedCornerShape(6.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
-                                Text(aspectLabel, color = Color(0xFF40C4FF), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                Text(aspectLabel, color = Color(0xFF40C4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
 
