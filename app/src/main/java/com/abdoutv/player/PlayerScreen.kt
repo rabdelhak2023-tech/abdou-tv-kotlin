@@ -149,13 +149,13 @@ fun PlayerScreen(
 
     val exoPlayer = remember {
         val renderersFactory = DefaultRenderersFactory(context).apply {
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             setEnableDecoderFallback(true)
         }
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setTunnelingEnabled(true)
+                    .setPreferredAudioLanguage(null)
                     .setForceHighestSupportedBitrate(true)
                     .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
                     .setExceedVideoConstraintsIfNecessary(true)
@@ -264,12 +264,12 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer, currentIndex) {
+    LaunchedEffect(exoPlayer, currentIndex, activeFormat) {
         var lastFrames = -1
         var lastTime = 0L
         var frozenSeconds = 0
         while (true) {
-            delay(1500L)
+            delay(1000L)
             val headerFps = exoPlayer.videoFormat?.frameRate ?: -1f
             if (headerFps > 0f) videoFps = headerFps.roundToInt()
             val counters = exoPlayer.videoDecoderCounters
@@ -293,10 +293,14 @@ fun PlayerScreen(
                         }
                     } else if (exoPlayer.playbackState == Player.STATE_READY && exoPlayer.isPlaying && nowFrames > 0) {
                         frozenSeconds++
-                        if (frozenSeconds >= 3) {
+                        if (frozenSeconds >= 2) {
                             frozenSeconds = 0
-                            exoPlayer.prepare()
-                            exoPlayer.playWhenReady = true
+                            if (activeFormat == "ts" && filteredChannels.isNotEmpty()) {
+                                playChannelAt(currentIndex, overrideFormat = "m3u8")
+                            } else {
+                                exoPlayer.prepare()
+                                exoPlayer.playWhenReady = true
+                            }
                         }
                     }
                 }
@@ -539,6 +543,11 @@ fun PlayerScreen(
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
     val isPortrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
     val hostActivity = context as? MainActivity
+    val isTvDevice = remember {
+        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
@@ -766,7 +775,7 @@ fun PlayerScreen(
                         isVisible = showBanner || showOverlay
                     )
 
-                    if (showBanner || showOverlay) {
+                    if (!isTvDevice && (showBanner || showOverlay)) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
@@ -861,6 +870,7 @@ fun PlayerScreen(
                                 }
                             }
                         }
+
                         Surface(
                             modifier = Modifier
                                 .width(256.dp)
@@ -1044,6 +1054,7 @@ fun PlayerScreen(
                     }
                 }
             }
+
             if (showSettings && !showManage) {
                 SideSettingsOverlay(
                     prefs = prefs,
