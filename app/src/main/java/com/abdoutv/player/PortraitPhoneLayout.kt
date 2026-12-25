@@ -1,5 +1,7 @@
 package com.abdoutv.player
 
+import android.net.TrafficStats
+import android.os.Process
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,10 +22,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+private fun smartAlign(text: String): TextAlign {
+    val firstLetter = text.firstOrNull { it.isLetter() } ?: return TextAlign.Start
+    return if (firstLetter in '\u0600'..'\u06FF') TextAlign.Right else TextAlign.Left
+}
 
 @Composable
 fun PortraitPhoneLayout(
@@ -53,6 +63,28 @@ fun PortraitPhoneLayout(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
+    var netSpeedText by remember { mutableStateOf("0 KB/s") }
+
+    LaunchedEffect(Unit) {
+        val uid = Process.myUid()
+        var prevBytes = TrafficStats.getUidRxBytes(uid)
+        var prevTime = System.currentTimeMillis()
+        while (true) {
+            delay(1000L)
+            val now = System.currentTimeMillis()
+            val curBytes = TrafficStats.getUidRxBytes(uid)
+            if (prevBytes >= 0 && curBytes >= prevBytes) {
+                val bps = (curBytes - prevBytes) / (((now - prevTime).coerceAtLeast(1L)) / 1000.0)
+                netSpeedText = when {
+                    bps >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB/s", bps / (1024.0 * 1024.0))
+                    bps >= 1024 -> String.format(Locale.US, "%.0f KB/s", bps / 1024.0)
+                    else -> String.format(Locale.US, "%.0f B/s", bps)
+                }
+            }
+            prevBytes = curBytes
+            prevTime = now
+        }
+    }
 
     val displayedChannels = remember(filteredChannels, searchQuery) {
         if (searchQuery.isBlank()) filteredChannels
@@ -84,18 +116,9 @@ fun PortraitPhoneLayout(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(Color(0xFFFF3D00), CircleShape)
-                )
+                Box(modifier = Modifier.size(7.dp).background(Color(0xFFFF3D00), CircleShape))
                 Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "LIVE",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(text = "LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
 
             Row(
@@ -125,55 +148,47 @@ fun PortraitPhoneLayout(
                     .clickable(onClick = onSwitchToLandscape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Fullscreen,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(imageVector = Icons.Rounded.Fullscreen, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
 
-        Surface(
-            color = colors.panelBg,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Surface(color = colors.panelBg, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .background(colors.accent, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = (currentIndex + 1).toString().padStart(3, '0'),
                         color = colors.onAccent,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = currentChannel?.name ?: AppLang.t("no_channels"),
                     color = Color.White,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                InfoMiniBadge(text = netSpeedText, color = Color(0xFFEA80FC))
+                Spacer(modifier = Modifier.width(3.dp))
                 InfoMiniBadge(text = qualityLabel, color = Color(0xFFFFC107))
                 if (fpsLabel.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     InfoMiniBadge(text = fpsLabel, color = Color(0xFF69F0AE))
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-                InfoMiniBadge(text = if (aspectMode == "fill") "FILL" else "FIT", color = Color(0xFF40C4FF))
             }
         }
 
@@ -271,9 +286,7 @@ fun PortraitPhoneLayout(
                                     model = ch.logo,
                                     contentDescription = null,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(3.dp)
+                                    modifier = Modifier.fillMaxSize().padding(3.dp)
                                 )
                             } else {
                                 Icon(
@@ -292,17 +305,21 @@ fun PortraitPhoneLayout(
                                 text = ch.name,
                                 color = if (isPlaying) colors.accent else Color.White,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
+                                textAlign = smartAlign(ch.name),
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             if (selectedCatId == "FAV" && ch.serverName.isNotEmpty()) {
                                 Text(
                                     text = ch.serverName,
                                     color = Color.White.copy(alpha = 0.55f),
                                     fontSize = 10.5.sp,
+                                    textAlign = smartAlign(ch.serverName),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
@@ -339,7 +356,7 @@ private fun InfoMiniBadge(text: String, color: Color) {
         Text(
             text = text,
             color = color,
-            fontSize = 9.5.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false
@@ -360,7 +377,7 @@ private fun PortraitCategoryTile(
             .fillMaxWidth()
             .background(if (selected) Color.White.copy(alpha = 0.13f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 13.dp),
+            .padding(horizontal = 9.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selected) {
@@ -376,17 +393,22 @@ private fun PortraitCategoryTile(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = name,
-                color = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.85f),
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
+                textAlign = smartAlign(name),
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "$count",
-                color = if (selected) accent else Color.White.copy(alpha = 0.4f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium
+                color = if (selected) accent else Color.White.copy(alpha = 0.45f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = smartAlign(name),
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
