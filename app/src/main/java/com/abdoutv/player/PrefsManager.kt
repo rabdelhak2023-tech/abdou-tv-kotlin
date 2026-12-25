@@ -69,7 +69,12 @@ class PrefsManager(context: Context) {
     var clockSize: Int
         get() = prefs.getInt("clock_size", 24)
         set(v) = prefs.edit().putInt("clock_size", v).apply()
-
+        
+     // اتجاه الشاشة: auto, landscape, portrait
+    var screenOrientation: String
+        get() = prefs.getString("screen_orientation", "auto") ?: "auto"
+        set(v) = prefs.edit().putString("screen_orientation", v).apply()
+       
     var streamFormat: String
         get() = prefs.getString("stream_format", "auto") ?: "auto"
         set(v) = prefs.edit().putString("stream_format", v).apply()
