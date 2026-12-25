@@ -155,9 +155,13 @@ fun PlayerScreen(
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setPreferredAudioLanguage(null)
-                    .setForceHighestSupportedBitrate(true)
-                    .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+                    .setTunnelingEnabled(false)
+                    .setPreferredAudioLanguages("ar", "fr", "en", "und")
+                    .setSelectUndeterminedTextLanguage(true)
+                    .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                    .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                    .setAllowAudioMixedSampleRateAdaptiveness(true)
+                    .setAllowAudioMixedChannelCountAdaptiveness(true)
                     .setExceedVideoConstraintsIfNecessary(true)
                     .setExceedAudioConstraintsIfNecessary(true)
                     .setExceedRendererCapabilitiesIfNecessary(true)
@@ -246,7 +250,6 @@ fun PlayerScreen(
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
     }
-
     LaunchedEffect(Unit) {
         while (true) {
             delay(2000L)
@@ -295,12 +298,8 @@ fun PlayerScreen(
                         frozenSeconds++
                         if (frozenSeconds >= 2) {
                             frozenSeconds = 0
-                            if (activeFormat == "ts" && filteredChannels.isNotEmpty()) {
-                                playChannelAt(currentIndex, overrideFormat = "m3u8")
-                            } else {
-                                exoPlayer.prepare()
-                                exoPlayer.playWhenReady = true
-                            }
+                            val nextFmt = if (activeFormat == "ts") "m3u8" else "ts"
+                            playChannelAt(currentIndex, overrideFormat = nextFmt)
                         }
                     }
                 }
@@ -422,6 +421,7 @@ fun PlayerScreen(
             }
         }
     }
+
     LaunchedEffect(Unit) {
         isOffline = !isInternetAvailable(context)
         isServerExpired = checkServerExpired()
@@ -543,12 +543,9 @@ fun PlayerScreen(
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
     val isPortrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
     val hostActivity = context as? MainActivity
-    val isTvDevice = remember {
-        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
-        uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
-            context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
-    }
-
+    val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+    val isTvDevice = uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+        context.packageManager.hasSystemFeature("android.software.leanback")
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
             modifier = Modifier
@@ -1054,7 +1051,6 @@ fun PlayerScreen(
                     }
                 }
             }
-
             if (showSettings && !showManage) {
                 SideSettingsOverlay(
                     prefs = prefs,
