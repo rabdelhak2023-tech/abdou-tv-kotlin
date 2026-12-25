@@ -166,9 +166,10 @@ fun PlayerScreen(
         val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         val loadControl = DefaultLoadControl.Builder()
             .setAllocator(allocator)
-            .setBufferDurationsMs(4000, 25000, 800, 1500)
-            .setTargetBufferBytes(24 * 1024 * 1024)
+            .setBufferDurationsMs(5000, 30000, 1000, 2000)
+            .setTargetBufferBytes(32 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
+            .setBackBuffer(2000, true)
             .build()
 
         val audioAttrs = AudioAttributes.Builder()
@@ -230,8 +231,15 @@ fun PlayerScreen(
         val dsFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(prefs.userAgent)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(8000)
-            .setReadTimeoutMs(10000)
+            .setConnectTimeoutMs(10000)
+            .setReadTimeoutMs(20000)
+            .setKeepPostFor302Redirects(true)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Connection" to "keep-alive",
+                    "Icy-MetaData" to "1"
+                )
+            )
 
         val mediaSource = DefaultMediaSourceFactory(dsFactory).createMediaSource(MediaItem.fromUri(url))
         exoPlayer.setMediaSource(mediaSource)
@@ -307,8 +315,16 @@ fun PlayerScreen(
                     hasNoSignal = false
                     isOffline = false
                 } else if (state == Player.STATE_ENDED) {
-                    isBuffering = false
-                    hasNoSignal = true
+                    if (filteredChannels.isNotEmpty() && retryAttempt < 6) {
+                        retryAttempt++
+                        scope.launch {
+                            delay(500L)
+                            playChannelAt(currentIndex, overrideFormat = activeFormat)
+                        }
+                    } else {
+                        isBuffering = false
+                        hasNoSignal = true
+                    }
                 }
             }
             override fun onVideoSizeChanged(size: VideoSize) {
@@ -331,7 +347,7 @@ fun PlayerScreen(
                         hasNoSignal = true
                         return@launch
                     }
-                    if (filteredChannels.isNotEmpty() && retryAttempt < 2) {
+                    if (filteredChannels.isNotEmpty() && retryAttempt < 6) {
                         retryAttempt++
                         delay(800L)
                         val prefFmt = prefs.streamFormat
@@ -402,8 +418,6 @@ fun PlayerScreen(
             }
         }
     }
-
-
     LaunchedEffect(Unit) {
         isOffline = !isInternetAvailable(context)
         isServerExpired = checkServerExpired()
@@ -525,7 +539,6 @@ fun PlayerScreen(
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
     val isPortrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
     val hostActivity = context as? MainActivity
-
 
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
         Box(
