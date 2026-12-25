@@ -57,6 +57,11 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("corner_style", "rounded") ?: "rounded"
         set(v) = prefs.edit().putString("corner_style", v).apply()
 
+    // اتجاه الشاشة: auto, landscape, portrait
+    var screenOrientation: String
+        get() = prefs.getString("screen_orientation", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("screen_orientation", value).apply()
+
     var clockPosition: String
         get() = prefs.getString("clock_position", "off") ?: "off"
         set(v) = prefs.edit().putString("clock_position", v).apply()
@@ -69,12 +74,7 @@ class PrefsManager(context: Context) {
     var clockSize: Int
         get() = prefs.getInt("clock_size", 24)
         set(v) = prefs.edit().putInt("clock_size", v).apply()
-        
-     // اتجاه الشاشة: auto, landscape, portrait
-    var screenOrientation: String
-        get() = prefs.getString("screen_orientation", "auto") ?: "auto"
-        set(v) = prefs.edit().putString("screen_orientation", v).apply()
-       
+
     var streamFormat: String
         get() = prefs.getString("stream_format", "auto") ?: "auto"
         set(v) = prefs.edit().putString("stream_format", v).apply()
