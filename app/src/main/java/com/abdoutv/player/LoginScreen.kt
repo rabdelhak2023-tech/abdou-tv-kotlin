@@ -3,7 +3,9 @@ package com.abdoutv.player
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,26 +24,31 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
     var pass by remember { mutableStateOf("") }
     var currentLang by remember { mutableStateOf(prefs.appLang) }
 
-    val isBlue = prefs.appTheme == "blue"
-    val bgColor = if (isBlue) Color(0xFF0A1428) else Color(0xFF121212)
-    val cardColor = if (isBlue) Color(0xFF112240) else Color(0xFF1E1E1E)
-    val accentColor = if (isBlue) Color(0xFF40C4FF) else Color(0xFFFF5252)
+    val colors = remember(prefs.appTheme, prefs.cornerStyle) {
+        ThemeHelper.getColors(prefs.appTheme, prefs.cornerStyle)
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides AppLang.layoutDirection) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(bgColor),
-            contentAlignment = Alignment.Center
+                .background(Color(0xFF0A0E17))
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                modifier = Modifier.width(440.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = cardColor,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                modifier = Modifier
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth(),
+                shape = colors.panelShape,
+                color = colors.cardBg,
+                border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.5f))
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -52,10 +59,11 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
                                 onClick = {
                                     currentLang = code
                                     prefs.appLang = code
+                                    AppLang.current = code
                                 },
-                                label = { Text(label, color = if (selected && isBlue) Color.Black else Color.White) },
+                                label = { Text(label, color = if (selected) colors.onAccent else Color.White) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = accentColor
+                                    selectedContainerColor = colors.accent
                                 )
                             )
                         }
@@ -64,13 +72,13 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "${AppLang.t("app_name")} - ${AppLang.t("login_title")}",
+                        text = AppLang.t("app_name"),
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     OutlinedTextField(
                         value = url,
@@ -81,9 +89,9 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
-                            focusedBorderColor = accentColor,
+                            focusedBorderColor = colors.accent,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                            focusedLabelColor = accentColor,
+                            focusedLabelColor = colors.accent,
                             unfocusedLabelColor = Color.White.copy(alpha = 0.6f)
                         )
                     )
@@ -99,9 +107,9 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
-                            focusedBorderColor = accentColor,
+                            focusedBorderColor = colors.accent,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                            focusedLabelColor = accentColor,
+                            focusedLabelColor = colors.accent,
                             unfocusedLabelColor = Color.White.copy(alpha = 0.6f)
                         )
                     )
@@ -118,9 +126,9 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
-                            focusedBorderColor = accentColor,
+                            focusedBorderColor = colors.accent,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                            focusedLabelColor = accentColor,
+                            focusedLabelColor = colors.accent,
                             unfocusedLabelColor = Color.White.copy(alpha = 0.6f)
                         )
                     )
@@ -138,7 +146,7 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
                                 prefs.password = cleanPass
                                 val servers = prefs.getServers()
                                 if (servers.none { it.url == cleanUrl && it.user == cleanUser }) {
-                                    servers.add(ServerItem(AppLang.t("main_server"), cleanUrl, cleanUser, cleanPass))
+                                    servers.add(ServerItem("Server 1", cleanUrl, cleanUser, cleanPass))
                                     prefs.saveServers(servers)
                                 }
                                 onLoginSuccess()
@@ -147,12 +155,12 @@ fun LoginScreen(prefs: PrefsManager, onLoginSuccess: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        shape = RoundedCornerShape(10.dp)
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                        shape = colors.itemShape
                     ) {
                         Text(
-                            text = AppLang.t("login_btn"),
-                            color = if (isBlue) Color.Black else Color.White,
+                            text = AppLang.t("connect_btn"),
+                            color = colors.onAccent,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
