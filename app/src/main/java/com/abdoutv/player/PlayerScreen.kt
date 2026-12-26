@@ -73,7 +73,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jellyfin.media3.ffmpeg.FfmpegAudioRenderer
+import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import java.util.Calendar
 import kotlin.math.roundToInt
 private fun isInternetAvailable(context: Context): Boolean {
