@@ -44,6 +44,7 @@ fun ReceiverInfoBanner(
     categoryName: String,
     qualityLabel: String,
     fpsLabel: String,
+    decoderBadge: String = "HW",
     streamFormat: String,
     channelLogo: String,
     aspectMode: String,
@@ -203,7 +204,6 @@ fun ReceiverInfoBanner(
                             }
                         }
                     }
-
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Column(horizontalAlignment = Alignment.End) {
@@ -259,6 +259,22 @@ fun ReceiverInfoBanner(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(aspectLabel, color = Color(0xFF40C4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
+                            if (decoderBadge.isNotEmpty()) {
+                                val decColor = when (decoderBadge) {
+                                    "SW" -> Color(0xFFFF8A65)
+                                    "HW+" -> Color(0xFFFFD54F)
+                                    else -> Color(0xFF00E5FF)
+                                }
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .background(decColor.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                                        .border(1.dp, decColor, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(decoderBadge, color = decColor, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
 
