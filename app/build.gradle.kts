@@ -74,5 +74,6 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.3.1")
     implementation("androidx.media3:media3-extractor:1.3.1")
     implementation("androidx.media3:media3-decoder:1.3.1")
+    implementation("io.github.anilbeesetti:nextlib-media3ext:0.8.2")
     implementation("io.coil-kt:coil-compose:2.6.0")
 }
