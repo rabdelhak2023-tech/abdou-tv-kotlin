@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1041,120 +1042,6 @@ fun PlayerScreen(
                                     )
                                 }
                                 HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-                                LazyColumn(state = chanListState, contentPadding = PaddingValues(vertical = 4.dp)) {
-                                    itemsIndexed(filteredChannels, key = { idx, ch -> "${ch.id}_${ch.serverUrl}_$idx" }) { idx, ch ->
-                                        val isPlay = idx == currentIndex
-                                        val isFav = isFavChannel(ch)
-                                        val isMoving = (selectedCatId == "FAV" && movingFavIndex == idx)
-
-                                        TvListItem(
-                                            title = "${idx + 1}. ${ch.name}",
-                                            selected = isPlay,
-                                            isMoving = isMoving,
-                                            colors = colors,
-                                            modifier = (if (isPlay || isMoving) Modifier.focusRequester(activeChanFocus) else Modifier)
-                                                .onPreviewKeyEvent { event ->
-                                                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                                    if (isMoving) {
-                                                        when (event.key) {
-                                                            Key.DirectionUp -> {
-                                                                if (idx > 0) {
-                                                                    val updated = prefs.moveGlobalFavorite(idx, idx - 1)
-                                                                    globalFavorites = updated
-                                                                    filteredChannels = updated
-                                                                    movingFavIndex = idx - 1
-                                                                    if (currentIndex == idx) currentIndex = idx - 1
-                                                                    else if (currentIndex == idx - 1) currentIndex = idx
-                                                                    scope.launch {
-                                                                        chanListState.scrollToItem((idx - 1).coerceAtLeast(0))
-                                                                        delay(50L)
-                                                                        runCatching { activeChanFocus.requestFocus() }
-                                                                    }
-                                                                }
-                                                                true
-                                                            }
-                                                            Key.DirectionDown -> {
-                                                                if (idx < filteredChannels.lastIndex) {
-                                                                    val updated = prefs.moveGlobalFavorite(idx, idx + 1)
-                                                                    globalFavorites = updated
-                                                                    filteredChannels = updated
-                                                                    movingFavIndex = idx + 1
-                                                                    if (currentIndex == idx) currentIndex = idx + 1
-                                                                    else if (currentIndex == idx + 1) currentIndex = idx
-                                                                    scope.launch {
-                                                                        chanListState.scrollToItem(idx + 1)
-                                                                        delay(50L)
-                                                                        runCatching { activeChanFocus.requestFocus() }
-                                                                    }
-                                                                }
-                                                                true
-                                                            }
-                                                            Key.DirectionCenter, Key.Enter, Key.Back -> {
-                                                                movingFavIndex = -1
-                                                                true
-                                                            }
-                                                            else -> true
-                                                        }
-                                                    } else if (idx == 0 && event.key == Key.DirectionUp) {
-                                                        runCatching { settingsBtnFocus.requestFocus() }
-                                                        true
-                                                    } else false
-                                                },
-                                            trailing = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    if (isMoving) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.SwapVert,
-                                                            contentDescription = null,
-                                                            tint = Color(0xFFFFD600),
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                    }
-                                                    if (selectedCatId == "FAV") {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Star,
-                                                            contentDescription = null,
-                                                            tint = Color(0xFFFFC107),
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    } else {
-                                                        Icon(
-                                                            imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                                            contentDescription = null,
-                                                            tint = if (isFav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.38f),
-                                                            modifier = Modifier
-                                                                .size(18.dp)
-                                                                .clickable {
-                                                                    globalFavorites = prefs.toggleGlobalFavorite(ch)
-                                                                }
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            onLongClick = {
-                                                if (selectedCatId == "FAV") {
-                                                    movingFavIndex = if (movingFavIndex == idx) -1 else idx
-                                                }
-                                            },
-                                            onClick = {
-                                                if (movingFavIndex != -1) {
-                                                    movingFavIndex = -1
-                                                } else if (isPlay) {
-                                                    closeMenu()
-                                                } else {
-                                                    playChannelAt(idx)
-                                                    focusChannelsNow()
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             if (showSettings && !showManage) {
                 SideSettingsOverlay(
                     prefs = prefs,
@@ -1212,10 +1099,28 @@ fun PlayerScreen(
                                 )
                                 modes.forEach { (keyMode, label) ->
                                     val isSel = decoderMode == keyMode
+                                    var isFocused by remember { mutableStateOf(false) }
+                                    val bgCol = when {
+                                        isFocused -> Color.White
+                                        isSel -> Color(0xFF40C4FF)
+                                        else -> Color.White.copy(alpha = 0.08f)
+                                    }
+                                    val txtCol = if (isFocused || isSel) Color.Black else Color.White
                                     Box(
                                         modifier = Modifier
+                                            .graphicsLayer {
+                                                scaleX = if (isFocused) 1.08f else 1.0f
+                                                scaleY = if (isFocused) 1.08f else 1.0f
+                                            }
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSel) Color(0xFF40C4FF) else Color.White.copy(alpha = 0.08f))
+                                            .background(bgCol)
+                                            .border(
+                                                width = if (isFocused) 2.dp else 1.dp,
+                                                color = if (isFocused) Color(0xFFFFD54F) else if (isSel) Color.White else Color.Transparent,
+                                                shape = RoundedCornerShape(8.dp)
+                                            )
+                                            .onFocusChanged { isFocused = it.isFocused }
+                                            .focusable()
                                             .clickable {
                                                 decoderMode = keyMode
                                                 bismillahPrefs.edit().putString("decoder_mode", keyMode).apply()
@@ -1229,7 +1134,7 @@ fun PlayerScreen(
                                     ) {
                                         Text(
                                             text = label,
-                                            color = if (isSel) Color.Black else Color.White,
+                                            color = txtCol,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -1246,10 +1151,27 @@ fun PlayerScreen(
                                     val chCur = getEffectiveDecoderMode(currentChKey)
                                     listOf("auto" to "تلقائي", "hw" to "HW", "hw_plus" to "HW+", "sw" to "SW").forEach { (mKey, mLabel) ->
                                         val isChSel = chCur == mKey
+                                        var isChFocused by remember { mutableStateOf(false) }
+                                        val chBg = when {
+                                            isChFocused -> Color.White
+                                            isChSel -> Color(0xFFFFD54F)
+                                            else -> Color.White.copy(alpha = 0.08f)
+                                        }
                                         Box(
                                             modifier = Modifier
+                                                .graphicsLayer {
+                                                    scaleX = if (isChFocused) 1.08f else 1.0f
+                                                    scaleY = if (isChFocused) 1.08f else 1.0f
+                                                }
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(if (isChSel) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.08f))
+                                                .background(chBg)
+                                                .border(
+                                                    width = if (isChFocused) 2.dp else 0.dp,
+                                                    color = if (isChFocused) Color(0xFF40C4FF) else Color.Transparent,
+                                                    shape = RoundedCornerShape(6.dp)
+                                                )
+                                                .onFocusChanged { isChFocused = it.isFocused }
+                                                .focusable()
                                                 .clickable {
                                                     bismillahPrefs.edit().putString("ch_dec_${currentChKey.hashCode()}", mKey).apply()
                                                     perChannelTrigger++
@@ -1261,7 +1183,12 @@ fun PlayerScreen(
                                                 }
                                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                         ) {
-                                            Text(mLabel, color = if (isChSel) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = mLabel,
+                                                color = if (isChFocused || isChSel) Color.Black else Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
                                         }
                                     }
                                 }
