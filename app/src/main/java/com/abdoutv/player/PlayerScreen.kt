@@ -2,6 +2,7 @@ package com.abdoutv.player
 
 import android.app.Activity
 import android.content.Context
+import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -55,12 +56,16 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -68,9 +73,9 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jellyfin.media3.ffmpeg.FfmpegAudioRenderer
 import java.util.Calendar
 import kotlin.math.roundToInt
-
 private fun isInternetAvailable(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -95,6 +100,7 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val hostActivity = context as? MainActivity
 
     LaunchedEffect(Unit) {
         val activity = context as? Activity ?: return@LaunchedEffect
@@ -146,12 +152,29 @@ fun PlayerScreen(
     val colors = remember(settingsTick) {
         ThemeHelper.getColors(prefs.appTheme, prefs.cornerStyle)
     }
-
     val exoPlayer = remember {
-        val renderersFactory = DefaultRenderersFactory(context).apply {
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                audioSink: AudioSink,
+                eventHandler: android.os.Handler,
+                eventListener: AudioRendererEventListener,
+                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>
+            ) {
+                out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+                super.buildAudioRenderers(
+                    context, extensionRendererMode, mediaCodecSelector,
+                    enableDecoderFallback, audioSink, eventHandler, eventListener, out
+                )
+            }
+        }.apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             setEnableDecoderFallback(true)
         }
+
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
@@ -161,6 +184,7 @@ fun PlayerScreen(
                     .setAllowAudioMixedMimeTypeAdaptiveness(true)
             )
         }
+
         val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         val loadControl = DefaultLoadControl.Builder()
             .setAllocator(allocator)
@@ -173,20 +197,20 @@ fun PlayerScreen(
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val audioAttrs = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
-
-        ExoPlayer.Builder(context, renderersFactory)
+        val player = ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
-            .setAudioAttributes(audioAttrs, true)
-            .setHandleAudioBecomingNoisy(true)
-            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
-            .build().apply {
-                playWhenReady = true
-            }
+            .build()
+
+        player.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true
+        )
+        player.volume = 1.0f
+        player
     }
 
     fun checkServerExpired(): Boolean {
@@ -221,6 +245,7 @@ fun PlayerScreen(
             isOffline = true
             isBuffering = false
             exoPlayer.stop()
+            exoPlayer.clearMediaItems()
             return
         }
         isOffline = false
@@ -229,24 +254,30 @@ fun PlayerScreen(
         val targetUser = ch.username.ifEmpty { prefs.username }
         val targetPass = ch.password.ifEmpty { prefs.password }
         val url = XtreamApi.buildStreamUrl(targetUrl, targetUser, targetPass, ch.id, fmt)
-        val dsFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(prefs.userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10000)
-            .setReadTimeoutMs(20000)
-            .setKeepPostFor302Redirects(true)
-            .setDefaultRequestProperties(
-                mapOf(
-                    "Connection" to "keep-alive",
-                    "Icy-MetaData" to "1"
-                )
-            )
 
-        val mediaSource = DefaultMediaSourceFactory(dsFactory).createMediaSource(MediaItem.fromUri(url))
-        exoPlayer.setMediaSource(mediaSource)
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
+        scope.launch {
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+            delay(650L)
+
+            val headers = mapOf(
+                "User-Agent" to "TiviMate/4.7.0 (Linux; Android 11)",
+                "Connection" to "keep-alive"
+            )
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent("TiviMate/4.7.0 (Linux; Android 11)")
+                .setDefaultRequestProperties(headers)
+                .setConnectTimeoutMs(10000)
+                .setReadTimeoutMs(15000)
+                .setAllowCrossProtocolRedirects(true)
+
+            val mediaSource = DefaultMediaSourceFactory(httpFactory).createMediaSource(MediaItem.fromUri(url))
+            exoPlayer.setMediaSource(mediaSource)
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+        }
     }
+
     LaunchedEffect(Unit) {
         while (true) {
             delay(2000L)
@@ -260,6 +291,7 @@ fun PlayerScreen(
                 isOffline = true
                 isBuffering = false
                 exoPlayer.stop()
+                exoPlayer.clearMediaItems()
             }
         }
     }
@@ -267,7 +299,6 @@ fun PlayerScreen(
     LaunchedEffect(exoPlayer, currentIndex, activeFormat) {
         var lastFrames = -1
         var lastTime = 0L
-        var frozenSeconds = 0
         while (true) {
             delay(1000L)
             val headerFps = exoPlayer.videoFormat?.frameRate ?: -1f
@@ -276,27 +307,17 @@ fun PlayerScreen(
             if (counters != null) {
                 val nowFrames = counters.renderedOutputBufferCount
                 val nowTime = SystemClock.elapsedRealtime()
-                if (lastFrames >= 0 && nowTime > lastTime) {
-                    if (nowFrames > lastFrames) {
-                        frozenSeconds = 0
-                        if (headerFps <= 0f) {
-                            val calc = ((nowFrames - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
-                            if (calc in 10..120) {
-                                videoFps = when {
-                                    calc in 23..26 -> 25
-                                    calc in 28..32 -> 30
-                                    calc in 47..53 -> 50
-                                    calc in 57..63 -> 60
-                                    else -> calc
-                                }
+                if (lastFrames >= 0 && nowTime > lastTime && nowFrames > lastFrames) {
+                    if (headerFps <= 0f) {
+                        val calc = ((nowFrames - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
+                        if (calc in 10..120) {
+                            videoFps = when {
+                                calc in 23..26 -> 25
+                                calc in 28..32 -> 30
+                                calc in 47..53 -> 50
+                                calc in 57..63 -> 60
+                                else -> calc
                             }
-                        }
-                    } else if (exoPlayer.playbackState == Player.STATE_READY && exoPlayer.isPlaying && nowFrames > 0) {
-                        frozenSeconds++
-                        if (frozenSeconds >= 2) {
-                            frozenSeconds = 0
-                            val nextFmt = if (activeFormat == "ts") "m3u8" else "ts"
-                            playChannelAt(currentIndex, overrideFormat = nextFmt)
                         }
                     }
                 }
@@ -305,8 +326,15 @@ fun PlayerScreen(
             }
         }
     }
-
     DisposableEffect(exoPlayer) {
+        hostActivity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val enhancer = try {
+            LoudnessEnhancer(exoPlayer.audioSessionId).apply {
+                setTargetGain(600)
+                enabled = true
+            }
+        } catch (_: Exception) { null }
+
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = (state == Player.STATE_BUFFERING)
@@ -315,16 +343,8 @@ fun PlayerScreen(
                     hasNoSignal = false
                     isOffline = false
                 } else if (state == Player.STATE_ENDED) {
-                    if (filteredChannels.isNotEmpty() && retryAttempt < 6) {
-                        retryAttempt++
-                        scope.launch {
-                            delay(500L)
-                            playChannelAt(currentIndex, overrideFormat = activeFormat)
-                        }
-                    } else {
-                        isBuffering = false
-                        hasNoSignal = true
-                    }
+                    isBuffering = false
+                    hasNoSignal = true
                 }
             }
             override fun onVideoSizeChanged(size: VideoSize) {
@@ -347,21 +367,15 @@ fun PlayerScreen(
                         hasNoSignal = true
                         return@launch
                     }
-                    if (filteredChannels.isNotEmpty() && retryAttempt < 6) {
-                        retryAttempt++
-                        delay(800L)
-                        val prefFmt = prefs.streamFormat
-                        val nextFmt = if (prefFmt == "auto") (if (activeFormat == "ts") "m3u8" else "ts") else prefFmt
-                        playChannelAt(currentIndex, overrideFormat = nextFmt)
-                    } else {
-                        isBuffering = false
-                        hasNoSignal = true
-                    }
+                    isBuffering = false
+                    hasNoSignal = true
                 }
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
+            hostActivity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            try { enhancer?.release() } catch (_: Exception) {}
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
@@ -515,7 +529,6 @@ fun PlayerScreen(
             closeMenu()
         }
     }
-
     val qualityLabel = when {
         videoHeight >= 2160 -> "2160p 4K"
         videoHeight >= 1080 -> "1080p FHD"
@@ -538,7 +551,6 @@ fun PlayerScreen(
     val openCategoriesKey = if (AppLang.isRtl) Key.DirectionRight else Key.DirectionLeft
     val backToChannelsKey = if (AppLang.isRtl) Key.DirectionLeft else Key.DirectionRight
     val isPortrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-    val hostActivity = context as? MainActivity
     val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
     val isTvDevice = uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
         context.packageManager.hasSystemFeature("android.software.leanback")
@@ -750,7 +762,6 @@ fun PlayerScreen(
                         runCatching { playerFocus.requestFocus() }
                     }
                 }
-
                 if (!showSettings && !showManage) {
                     ReceiverInfoBanner(
                         channelNumber = currentIndex + 1,
