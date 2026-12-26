@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
+import android.view.TextureView
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -59,6 +60,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -68,11 +70,9 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.jellyfin.media3.ffmpeg.FfmpegAudioRenderer
 import java.util.Calendar
 import kotlin.math.roundToInt
 private fun isInternetAvailable(context: Context): Boolean {
@@ -152,6 +152,7 @@ fun PlayerScreen(
     val colors = remember(settingsTick) {
         ThemeHelper.getColors(prefs.appTheme, prefs.cornerStyle)
     }
+
     val exoPlayer = remember {
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioRenderers(
@@ -237,6 +238,8 @@ fun PlayerScreen(
         val sUser = ch.username.ifEmpty { prefs.username }
         return globalFavorites.any { it.id == ch.id && it.serverUrl == sUrl && it.username == sUser }
     }
+
+
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
@@ -313,17 +316,22 @@ fun PlayerScreen(
     LaunchedEffect(exoPlayer, currentIndex, activeFormat) {
         var lastFrames = -1
         var lastTime = 0L
-        while (true) {
+        var lastRenderedFrames = 0
+        var frozenVideoSeconds = 0
+
+        while (isActive) {
             delay(1000L)
             val headerFps = exoPlayer.videoFormat?.frameRate ?: -1f
             if (headerFps > 0f) videoFps = headerFps.roundToInt()
             val counters = exoPlayer.videoDecoderCounters
+            val rendered = counters?.renderedOutputBufferCount ?: 0
+            val currentVideoHeight = exoPlayer.videoSize.height
+
             if (counters != null) {
-                val nowFrames = counters.renderedOutputBufferCount
                 val nowTime = SystemClock.elapsedRealtime()
-                if (lastFrames >= 0 && nowTime > lastTime && nowFrames > lastFrames) {
+                if (lastFrames >= 0 && nowTime > lastTime && rendered > lastFrames) {
                     if (headerFps <= 0f) {
-                        val calc = ((nowFrames - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
+                        val calc = ((rendered - lastFrames) * 1000f / (nowTime - lastTime)).roundToInt()
                         if (calc in 10..120) {
                             videoFps = when {
                                 calc in 23..26 -> 25
@@ -335,9 +343,28 @@ fun PlayerScreen(
                         }
                     }
                 }
-                lastFrames = nowFrames
+                lastFrames = rendered
                 lastTime = nowTime
             }
+
+            if (exoPlayer.isPlaying && currentVideoHeight in 1..1080) {
+                if (rendered == lastRenderedFrames && rendered > 0) {
+                    frozenVideoSeconds++
+                    if (frozenVideoSeconds >= 3 && !useSoftwareVideoDecoder) {
+                        useSoftwareVideoDecoder = true
+                        frozenVideoSeconds = 0
+                        val currentPos = exoPlayer.currentPosition
+                        exoPlayer.prepare()
+                        if (currentPos > 0) exoPlayer.seekTo(currentPos)
+                        exoPlayer.playWhenReady = true
+                    }
+                } else {
+                    frozenVideoSeconds = 0
+                }
+            } else {
+                frozenVideoSeconds = 0
+            }
+            lastRenderedFrames = rendered
         }
     }
     DisposableEffect(exoPlayer) {
@@ -543,7 +570,6 @@ fun PlayerScreen(
             closeMenu()
         }
     }
-
     val qualityLabel = when {
         videoHeight >= 2160 -> "2160p 4K"
         videoHeight >= 1080 -> "1080p FHD"
@@ -605,28 +631,12 @@ fun PlayerScreen(
             val videoPlayerBox: @Composable BoxScope.() -> Unit = {
                 AndroidView(
                     factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            useController = false
-                            isFocusable = false
-                            isFocusableInTouchMode = false
-                            setKeepContentOnPlayerReset(true)
+                        TextureView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
-                            player = exoPlayer
-                            resizeMode = if (effectiveAspect == "fill") {
-                                AspectRatioFrameLayout.RESIZE_MODE_FILL
-                            } else {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
-                        }
-                    },
-                    update = { view ->
-                        view.resizeMode = if (effectiveAspect == "fill") {
-                            AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        } else {
-                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            exoPlayer.setVideoTextureView(this)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -664,7 +674,6 @@ fun PlayerScreen(
                     )
                 }
             }
-
             if (isPortrait && !showSettings && !showManage) {
                 PortraitPhoneLayout(
                     videoContent = videoPlayerBox,
