@@ -11,6 +11,11 @@ import android.view.TextureView
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -25,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.*
@@ -38,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +108,17 @@ fun PlayerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hostActivity = context as? MainActivity
+
+    val bismillahPrefs = remember { context.getSharedPreferences("abdou_tv_prefs", Context.MODE_PRIVATE) }
+    var showBismillahEnabled by remember { mutableStateOf(bismillahPrefs.getBoolean("show_bismillah", true)) }
+    var showWelcomeBanner by remember { mutableStateOf(showBismillahEnabled) }
+
+    LaunchedEffect(Unit) {
+        if (showWelcomeBanner) {
+            delay(2500L)
+            showWelcomeBanner = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         val activity = context as? Activity ?: return@LaunchedEffect
@@ -238,8 +257,6 @@ fun PlayerScreen(
         val sUser = ch.username.ifEmpty { prefs.username }
         return globalFavorites.any { it.id == ch.id && it.serverUrl == sUrl && it.username == sUser }
     }
-
-
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
@@ -367,6 +384,7 @@ fun PlayerScreen(
             lastRenderedFrames = rendered
         }
     }
+
     DisposableEffect(exoPlayer) {
         hostActivity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val enhancer = try {
@@ -473,6 +491,8 @@ fun PlayerScreen(
             }
         }
     }
+
+
     LaunchedEffect(Unit) {
         isOffline = !isInternetAvailable(context)
         isServerExpired = checkServerExpired()
@@ -1083,35 +1103,69 @@ fun PlayerScreen(
                 }
             }
             if (showSettings && !showManage) {
-                SideSettingsOverlay(
-                    prefs = prefs,
-                    onClose = { closeSideSettings() },
-                    onPrefsChanged = {
-                        settingsTick++
-                        expiryInfo = prefs.cachedExpiry
-                        expiryMillis = prefs.cachedExpiryMillis
-                        isServerExpired = checkServerExpired()
-                        globalFavorites = prefs.getGlobalFavorites().toList()
-                        if (selectedCatId == "FAV") {
-                            filteredChannels = globalFavorites
-                            if (currentIndex >= globalFavorites.size) {
-                                currentIndex = (globalFavorites.size - 1).coerceAtLeast(0)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    SideSettingsOverlay(
+                        prefs = prefs,
+                        onClose = { closeSideSettings() },
+                        onPrefsChanged = {
+                            settingsTick++
+                            expiryInfo = prefs.cachedExpiry
+                            expiryMillis = prefs.cachedExpiryMillis
+                            isServerExpired = checkServerExpired()
+                            globalFavorites = prefs.getGlobalFavorites().toList()
+                            if (selectedCatId == "FAV") {
+                                filteredChannels = globalFavorites
+                                if (currentIndex >= globalFavorites.size) {
+                                    currentIndex = (globalFavorites.size - 1).coerceAtLeast(0)
+                                }
                             }
+                        },
+                        onSwitchServer = {
+                            showSettings = false
+                            onSwitchServer()
+                        },
+                        onLogoutAll = {
+                            showSettings = false
+                            onLogoutAll()
+                        },
+                        onOpenManage = { showManage = true },
+                        onRefreshChannels = {
+                            scope.launch { loadAll(true) }
                         }
-                    },
-                    onSwitchServer = {
-                        showSettings = false
-                        onSwitchServer()
-                    },
-                    onLogoutAll = {
-                        showSettings = false
-                        onLogoutAll()
-                    },
-                    onOpenManage = { showManage = true },
-                    onRefreshChannels = {
-                        scope.launch { loadAll(true) }
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(16.dp)
+                            .width(280.dp),
+                        shape = colors.panelShape,
+                        color = colors.panelBg,
+                        border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.85f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "إظهار البسملة عند فتح التطبيق",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = showBismillahEnabled,
+                                onCheckedChange = { enabled ->
+                                    showBismillahEnabled = enabled
+                                    bismillahPrefs.edit().putBoolean("show_bismillah", enabled).apply()
+                                }
+                            )
+                        }
                     }
-                )
+                }
             }
 
             if (showManage) {
@@ -1122,6 +1176,39 @@ fun PlayerScreen(
                         scope.launch { loadAll(false) }
                     }
                 )
+            }
+
+            AnimatedVisibility(
+                visible = showWelcomeBanner,
+                enter = fadeIn(tween(600)) + scaleIn(initialScale = 0.9f),
+                exit = fadeOut(tween(600)),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = Color(0xCC091428),
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        .border(
+                            width = 1.5.dp,
+                            brush = Brush.horizontalGradient(
+                                listOf(Color(0xFF40C4FF), Color(0xFFFFD54F), Color(0xFFFF5252))
+                            ),
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        .padding(horizontal = 32.dp, vertical = 22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                        color = Color.White,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
