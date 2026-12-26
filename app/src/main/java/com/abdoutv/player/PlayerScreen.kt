@@ -56,8 +56,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
-import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -66,6 +64,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -73,7 +72,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
+import org.jellyfin.media3.ffmpeg.FfmpegAudioRenderer
 import java.util.Calendar
 import kotlin.math.roundToInt
 private fun isInternetAvailable(context: Context): Boolean {
@@ -123,6 +122,7 @@ fun PlayerScreen(
 
     var selectedCatId by remember { mutableStateOf("") }
     var currentIndex by remember { mutableIntStateOf(0) }
+    var useSoftwareVideoDecoder by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
     var hasNoSignal by remember { mutableStateOf(false) }
@@ -157,7 +157,7 @@ fun PlayerScreen(
             override fun buildAudioRenderers(
                 context: Context,
                 extensionRendererMode: Int,
-                mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+                mediaCodecSelector: MediaCodecSelector,
                 enableDecoderFallback: Boolean,
                 audioSink: AudioSink,
                 eventHandler: android.os.Handler,
@@ -173,6 +173,20 @@ fun PlayerScreen(
         }.apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             setEnableDecoderFallback(true)
+            setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                val decoders = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                    mimeType, requiresSecureDecoder, requiresTunnelingDecoder
+                )
+                if (useSoftwareVideoDecoder && mimeType.startsWith("video/")) {
+                    val swDecoders = decoders.filter {
+                        it.name.startsWith("c2.android.", ignoreCase = true) ||
+                        it.name.startsWith("OMX.google.", ignoreCase = true)
+                    }
+                    swDecoders.ifEmpty { decoders }
+                } else {
+                    decoders
+                }
+            }
         }
 
         val trackSelector = DefaultTrackSelector(context).apply {
@@ -223,7 +237,6 @@ fun PlayerScreen(
         val sUser = ch.username.ifEmpty { prefs.username }
         return globalFavorites.any { it.id == ch.id && it.serverUrl == sUrl && it.username == sUser }
     }
-
     fun playChannelAt(index: Int, overrideFormat: String? = null) {
         if (index !in filteredChannels.indices) return
         val ch = filteredChannels[index]
@@ -232,6 +245,7 @@ fun PlayerScreen(
         if (overrideFormat == null) {
             retryAttempt = 0
             hasNoSignal = false
+            useSoftwareVideoDecoder = false
         }
         activeFormat = fmt
         currentIndex = index
@@ -396,7 +410,7 @@ fun PlayerScreen(
             val hiddenChans = prefs.getHiddenChannels()
             val rawCats = XtreamApi.getCategories(prefs, forceRefresh, context)
             val rawChans = XtreamApi.getChannels(prefs, forceRefresh, context)
-            
+
             val visCats = rawCats.filterNot { hiddenCats.contains(it.id) }
             val visChans = rawChans.filterNot { hiddenChans.contains(it.id) || hiddenCats.contains(it.categoryId) }
             val favList = prefs.getGlobalFavorites().toList()
@@ -529,6 +543,7 @@ fun PlayerScreen(
             closeMenu()
         }
     }
+
     val qualityLabel = when {
         videoHeight >= 2160 -> "2160p 4K"
         videoHeight >= 1080 -> "1080p FHD"
