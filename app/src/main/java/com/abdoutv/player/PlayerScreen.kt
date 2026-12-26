@@ -394,9 +394,9 @@ fun PlayerScreen(
         try {
             val hiddenCats = prefs.getHiddenCategories()
             val hiddenChans = prefs.getHiddenChannels()
-            val rawCats = XtreamApi.getCategories(prefs, forceRefresh)
-            val rawChans = XtreamApi.getChannels(prefs, forceRefresh)
-
+            val rawCats = XtreamApi.getCategories(prefs, forceRefresh, context)
+            val rawChans = XtreamApi.getChannels(prefs, forceRefresh, context)
+            
             val visCats = rawCats.filterNot { hiddenCats.contains(it.id) }
             val visChans = rawChans.filterNot { hiddenChans.contains(it.id) || hiddenCats.contains(it.categoryId) }
             val favList = prefs.getGlobalFavorites().toList()
