@@ -49,6 +49,10 @@ fun SideSettingsOverlay(
     }
     var screenOrientation by remember { mutableStateOf(prefs.screenOrientation) }
     val hostActivity = androidx.compose.ui.platform.LocalContext.current as? MainActivity
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bismillahPrefs = remember { context.getSharedPreferences("abdou_tv_prefs", android.content.Context.MODE_PRIVATE) }
+    var showBismillah by remember { mutableStateOf(bismillahPrefs.getBoolean("show_bismillah", true)) }
+    var settingsLayoutMode by remember { mutableStateOf(bismillahPrefs.getString("settings_layout", "modern") ?: "modern") }
     var clockPosition by remember { mutableStateOf(prefs.clockPosition) }
     var clockAlpha by remember { mutableFloatStateOf(prefs.clockAlpha) }
     var clockSize by remember { mutableIntStateOf(prefs.clockSize) }
@@ -160,7 +164,7 @@ fun SideSettingsOverlay(
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (subPage == "main") {
+                        if (subPage == "main" && settingsLayoutMode == "modern") {
                             item {
                                 Surface(
                                     shape = colors.itemShape,
@@ -195,7 +199,6 @@ fun SideSettingsOverlay(
                                     }
                                 }
                             }
-
                             item {
                                 MainMenuTile(
                                     icon = Icons.Rounded.Dns,
@@ -260,7 +263,7 @@ fun SideSettingsOverlay(
                             }
                         }
 
-                        if (subPage == "servers") {
+                        if (subPage == "servers" || settingsLayoutMode == "list") {
                             item {
                                 SubOptionTile(
                                     title = "+ ${AppLang.t("add_server")}",
@@ -339,8 +342,7 @@ fun SideSettingsOverlay(
                                 }
                             }
                         }
-
-                        if (subPage == "player") {
+                        if (subPage == "player" || settingsLayoutMode == "list") {
                             item {
                                 Text(AppLang.t("format_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -393,8 +395,7 @@ fun SideSettingsOverlay(
                                 }
                             }
                         }
-
-                        if (subPage == "appearance") {
+                        if (subPage == "appearance" || settingsLayoutMode == "list") {
                             item {
                                 Text(AppLang.t("theme_sec"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -630,6 +631,40 @@ fun SideSettingsOverlay(
                                     bannerDuration = 10; prefs.bannerDuration = 10; onPrefsChanged()
                                 }
                             }
+                            item {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("البسملة عند فتح التطبيق", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            item {
+                                SubOptionTile("تفعيل البسملة (بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ)", null, showBismillah, colors) {
+                                    showBismillah = true
+                                    bismillahPrefs.edit().putBoolean("show_bismillah", true).apply()
+                                    onPrefsChanged()
+                                }
+                            }
+                            item {
+                                SubOptionTile("إيقاف البسملة", null, !showBismillah, colors) {
+                                    showBismillah = false
+                                    bismillahPrefs.edit().putBoolean("show_bismillah", false).apply()
+                                    onPrefsChanged()
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("شكل قائمة الإعدادات", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            item {
+                                SubOptionTile("الشكل الحالي (أقسام تشبه القنوات)", null, settingsLayoutMode == "modern", colors) {
+                                    settingsLayoutMode = "modern"
+                                    bismillahPrefs.edit().putString("settings_layout", "modern").apply()
+                                }
+                            }
+                            item {
+                                SubOptionTile("شكل قائمة واحدة متكاملة", null, settingsLayoutMode == "list", colors) {
+                                    settingsLayoutMode = "list"
+                                    bismillahPrefs.edit().putString("settings_layout", "list").apply()
+                                }
+                            }
                         }
                         if (subPage == "favorites") {
                             if (globalFavorites.isEmpty()) {
@@ -814,7 +849,6 @@ fun SideSettingsOverlay(
         }
     }
 }
-
 @Composable
 private fun MainMenuTile(
     icon: ImageVector,
